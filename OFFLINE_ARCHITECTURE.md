@@ -1,0 +1,13 @@
+# Offline architecture
+
+The static app uses relative asset links and hash-based routes within the site directory. Each edition defines its manifest identity and data namespace in [edition.json](src/profiles/edition.json). The build resolves the actual output inventory, checks Vite's manifest, adds licenses and icons, and generates an immutable inventory and Service Worker. Each required response is validated against its byte length and SHA-256 digest during precache and readiness audits.
+
+The worker stages an entire release before activation. It serves the HTML shell for its scoped launch and the manifest's hash routes. Versioned cache names incorporate the edition and scope. Repair fetches only missing or invalid assets. Failures leave the previous complete cache available. Activation retains one previous completed cache for already-open clients requesting hashed bundles. The readiness center checks the active controller, storage read/write, and every essential asset independently. Optional audio is imported into a separate IndexedDB store.
+
+A waiting update requires an explicit action while a page is open. The worker polls scoped windows for a vote and denies activation when an editor, backup operation, or live counter is open. The initiating client reloads after it receives the new controller. Background tabs that don't answer also veto the update. With all windows closed, the browser may activate a complete waiting release normally. The source deployment can be rolled back using the last known good build, as described in [DEPLOYMENT.md](DEPLOYMENT.md).
+
+IndexedDB has versioned stores for state, temporary checks, and optional media. The version-one migration runs inside the upgrade transaction. State is re-read in each read/write transaction, validated, committed, and then shown. Counter writes compare the displayed count and apply a persisted debounce. Tab updates are broadcast and refreshed on lifecycle events. Types, format versions, import sizes, and read failures are checked before changing local state.
+
+The manual challenge stores a temporary prayer and circuit in an isolated test record. A separate boot identifier, the installed mode indicator, an uncached connectivity probe and the user's explicit confirmation are required before storing the date of a successful Airplane Mode test.
+
+WebKit determines storage quotas and may evict caches and IndexedDB. The app feature-detects the Storage API and shows the actual persistence response. The installed Home Screen app uses its own app data. [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/) · [WebKit 17.2 Home Screen storage notes](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/)

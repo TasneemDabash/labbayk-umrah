@@ -1,0 +1,165 @@
+.journey-layout { display: grid; grid-template-columns: minmax(14rem, .86fr) minmax(0, 1.9fr); gap: .9rem; align-items: start; }
+.journey-map { min-width: 0; }
+.pilgrim-art { width: 3.8rem; height: auto; animation: pilgrim-float 3.2s ease-in-out infinite alternate; }
+@keyframes pilgrim-float { from { transform: translateY(1px); } to { transform: translateY(-3px); } }
+.mapped-stages { display: grid; position: relative; }
+.mapped-stages::before { content: ''; position: absolute; inset-inline-start: 1.01rem; inset-block: .9rem; border-inline-start: 2px dashed var(--border); }
+.map-step { position: relative; background: transparent; min-height: 47px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .62rem; border-radius: .68rem; text-align: start; padding: .26rem .16rem; }
+.map-step[aria-current=step] { background: var(--quiet); padding-inline-end: .45rem; font-weight: 600; }
+.map-step small { display: block; font-size: .72rem; color: var(--muted); }
+.map-dot { display: grid; place-items: center; width: 1.85rem; height: 1.85rem; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); }
+.map-dot.done { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.stage-detail { gap: 1rem; }
+.stage-detail h2 { font-size: 1.55rem; }
+.stage-detail h3 { margin-bottom: .27rem; }
+.stage-meta { display: grid; gap: .45rem; background: var(--surface-soft); padding: .75rem; border-radius: .8rem; }
+.stage-meta strong { color: var(--accent); padding-inline-end: .48rem; }
+.stage-note { display: flex; align-items: start; gap: .6rem; background: var(--cream); padding: .65rem .8rem; border-radius: .72rem; color: var(--ink); }
+.live-layout .container { max-width: 44rem; padding-block-end: calc(1.75rem + env(safe-area-inset-bottom)); }
+.live { gap: .62rem; }
+.live-title .btn { min-height: 44px; }
+.worship-count { padding: .92rem; }
+.worship-count h1 { font-size: clamp(1.4rem, 5.4vw, 2.3rem); }
+.count-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); align-items: center; gap: .6rem; padding-block: .57rem .18rem; }
+.counter-ring { position: relative; aspect-ratio: 1; max-width: 12rem; width: 100%; justify-self: center; }
+.counter-ring svg:not(div svg) { width: 100%; height: 100%; transform: rotate(-90deg); }
+.counter-ring circle { fill: none; stroke-width: 9px; }
+.ring-base { stroke: var(--quiet); }
+.ring-value { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 230ms ease; }
+.counter-ring > div { position: absolute; inset: .2rem; display: grid; justify-items: center; align-content: center; gap: .08rem; color: var(--accent); }
+.counter-ring strong { display: grid; place-items: center; font-size: clamp(2.5rem, 12vw, 5.4rem); font-weight: 600; line-height: 1.13; }
+.counter-ring small { color: var(--muted); font-size: clamp(.63rem, 3vw, .84rem); }
+.count-details { display: grid; justify-items: center; font-size: .94rem; text-align: center; }
+.count-details .kaaba-small { width: min(100%, 6.9rem); margin-block-end: .14rem; }
+.count-completed { font-weight: 600; color: var(--accent); }
+.count-status { min-height: 1.45rem; text-align: center; color: var(--accent); font-size: .86rem; }
+.live-actions { position: sticky; z-index: 3; bottom: .35rem; margin-block-start: .18rem; display: grid; gap: .35rem; padding: .35rem; border-radius: .92rem; background: var(--page); }
+.count-action { position: relative; isolation: isolate; overflow: hidden; min-height: max(61px, 3.8rem); font-size: 1.12rem; touch-action: manipulation; }
+.count-action > span { display: flex; align-items: center; gap: .6rem; }
+.count-action.holding::before { content: ''; z-index: -1; position: absolute; inset: 0; transform-origin: right; background: #ffffff38; animation: confirm-hold .65s linear both; }
+@keyframes confirm-hold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.counter-secondary { display: flex; flex-wrap: wrap; gap: .4rem; }
+.counter-secondary > button { flex: 1 1 auto; }
+.current-prayer { background: var(--cream); }
+.sai-path { width: 100%; max-width: 15rem; color: var(--accent); }
+.sai-path svg { display: block; width: 100%; height: auto; }
+.sai-path .sai-marker { animation: saa-path 2400ms ease-in-out infinite alternate-reverse; }
+.sai-path[data-direction=return] .sai-marker { animation-direction: alternate; }
+.sai-path[data-direction=done] .sai-marker { animation: none; }
+@keyframes saa-path { from { transform: translateX(-106px); } to { transform: translateX(106px); } }
+[data-theme=haram] .counter-ring strong { font-size: clamp(3rem, 13vw, 6rem); }
+[data-theme=haram] .count-action { min-height: 73px; font-size: 1.27rem; }
+@media (max-width: 690px) {
+  .journey-layout { grid-template-columns: minmax(0, 1fr); }
+  .mapped-stages { grid-template-columns: repeat(2, minmax(0,1fr)); gap: .2rem .4rem; }
+  .mapped-stages::before { display: none; }
+}
+@media (max-width: 380px) { .map-step { grid-template-columns: auto 1fr; } .map-step > svg { display: none; } }
+@media (max-height: 470px) { .live-actions { position: static; } .live .counter-ring { max-width: 8rem; } }
+.prayer-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .65rem; }
+.prayer-card { display: grid; min-height: 11rem; align-content: space-between; gap: .55rem; padding: .68rem .8rem; }
+.prayer-open { display: grid; gap: .21rem; align-content: start; min-height: 44px; text-align: start; width: 100%; padding: 0; background: transparent; }
+.prayer-open strong { font-size: 1.05rem; }
+.prayer-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font: 1.1rem/1.58 var(--serif); }
+.prayer-card-actions { min-height: 44px; }
+.reader-body { overflow: auto; max-height: min(47dvh, 28rem); min-height: 5rem; padding: .6rem .72rem; background: var(--cream); border-radius: .8rem; overscroll-behavior: contain; }
+.reading-large { font-size: 1.92rem; }
+.ordering-list { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.ordering-list li { border-top: 1px solid var(--border); padding-block: .28rem; }
+.turn-up { transform: rotate(-90deg); }
+.turn-down { transform: rotate(90deg); }
+.person-entry { min-height: 7.2rem; }
+.person-open { display: flex; gap: .65rem; align-items: center; text-align: start; background: transparent; padding: 0; min-height: 44px; }
+.person-open small { display: block; color: var(--muted); }
+.person-card-reading { background: var(--cream); padding: .72rem; border-radius: .78rem; }
+.preserve-lines { white-space: pre-wrap; }
+@media (max-width: 760px) { .prayer-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 360px) { .prayer-grid { grid-template-columns: minmax(0,1fr); } }
+.scene-container { height: clamp(13rem, 40vw, 21rem); overflow: hidden; border-radius: .9rem; background: #e7ebdf; }
+.scene-container canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.tawaf-diagram { border-radius: .9rem; width: 100%; height: auto; }
+.diagram-route { transform-origin: 220px 147px; }
+.tawaf-diagram.playing .diagram-route { animation: orbit 8.5s linear infinite; }
+@keyframes orbit { to { transform: rotate(-360deg); } }
+.landmarks { gap: .4rem; }
+.landmark-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-inline-end: .45rem; }
+.simulation-layout { align-items: start; }
+.surah-index { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .55rem; }
+.surah-link { min-height: 52px; padding: .52rem; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .45rem; text-align: start; }
+.surah-link small { color: var(--muted); white-space: nowrap; }
+.surah-number { width: 1.96rem; height: 1.96rem; background: var(--quiet); color: var(--accent); display: grid; place-items: center; border-radius: .56rem; font-size: .86rem; }
+.verse-hit { display: grid; gap: .35rem; text-align: start; }
+.verse-reader { position: relative; overflow: auto; overscroll-behavior: contain; max-height: min(67dvh, 44rem); min-height: 10rem; }
+.quran-text, .basmala { font-family: Quran Local, var(--serif); font-size: 1.63rem; line-height: max(2.2, var(--read-line)); }
+.verse-reader-large .quran-text { font-size: 2.2rem; }
+.basmala { text-align: center; color: var(--accent); padding-block: .45rem; }
+.verse-item { border-bottom: 1px solid var(--border); padding: .6rem .35rem; }
+.verse-highlight { background: var(--cream); border-radius: .6rem; }
+.verse-number { display: inline-block; vertical-align: middle; min-width: 1.65em; text-align: center; background: var(--quiet); font: 600 .74em/1.65 var(--body); color: var(--accent); border-radius: .45rem; }
+.quran-night .verse-reader { color-scheme: dark; --surface: #182a40; --ink: #f6ead2; --accent: #f0cd8a; --quiet: #2f4355; --border: #496176; --cream: #263a4d; --surface-soft: #273a4d; color: var(--ink); }
+.jump-verse { align-items: end; }
+.jump-verse input { max-width: 8rem; }
+audio { width: 100%; min-width: 0; }
+@media (max-width: 760px) { .surah-index { grid-template-columns: repeat(2,minmax(0,1fr)); } .surah-link > svg { display: none; } .surah-link { grid-template-columns: auto 1fr auto; } }
+@media (max-width: 350px) { .surah-link small { display: none; } .surah-link { grid-template-columns: auto 1fr; } }
+.tasbeeh { max-width: 44rem; margin-inline: auto; }
+.beads-card { justify-items: center; text-align: center; background: var(--surface); }
+.beads-touch { position: relative; max-width: 25rem; width: 100%; padding: 0; background: transparent; color: var(--accent); touch-action: manipulation; }
+.beads-touch strong { position: absolute; inset: 24% 0 auto; font-size: clamp(2rem, 10vw, 3.5rem); line-height: 1.4; }
+.beads-touch span { position: absolute; inset: 53% 0 auto; font-size: .82rem; }
+.beads-art { width: 100%; height: auto; }
+.bead.active { animation: bead-glow 230ms ease; }
+@keyframes bead-glow { 50% { opacity: .55; } }
+.letter-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: .65rem; background: var(--cream); }
+.envelope-art { width: 100%; max-height: 13rem; overflow: visible; }
+.envelope-paper, .envelope-flap { transition: transform 420ms ease; transform-origin: 50% 30%; }
+.envelope-art.opened .envelope-paper { transform: translateY(-18px); }
+.envelope-art.opened .envelope-flap { transform: scaleY(.35) translateY(-7px); }
+.letter-paper { background: var(--cream); }
+.letter-paper textarea { font-family: var(--serif); line-height: var(--read-line); font-size: 1.28rem; }
+@media(max-width: 560px) { .letter-hero { grid-template-columns: minmax(0,1fr); } .envelope-art { max-height: 9rem; } }
+.lost-banner { background: var(--danger-bg); }
+.lost-banner .btn.danger { background: var(--danger); color: var(--surface); }
+[data-theme=night] .lost-banner .btn.danger { color: #231b23; }
+.lost-card { font-size: 1.18rem; border-width: 2px; }
+.lost-card h2 { font-size: 1.5rem; }
+.emergency-english { font: 400 1.08rem/1.65 system-ui, sans-serif; text-align: left; background: var(--cream); padding: .7rem; border-radius: .6rem; }
+.emergency-number { min-height: 44px; gap: .7rem; border-bottom: 1px solid var(--border); }
+.emergency-photo { max-width: min(100%, 24rem); max-height: 17rem; object-fit: contain; border-radius: .6rem; }
+.emergency-qr { width: min(100%, 16rem); border-radius: .5rem; }
+.checks { margin: 0; display: grid; gap: .25rem; }
+.checks > div { display: flex; justify-content: space-between; align-items: baseline; gap: .65rem; padding-block: .36rem; border-bottom: 1px solid var(--border); }
+.checks > div:last-child { border-bottom: 0; }
+.checks dt, .checks dd { font-size: .91rem; }
+.checks dd { color: var(--muted); margin: 0; text-align: end; }
+.checks .good { color: var(--accent); font-weight: 600; }
+.instruction-list { padding-inline-start: 1.25rem; margin: 0; }
+.instruction-list li { padding-block: .16rem; }
+.readiness-detail { align-items: start; }
+.offline-lead { background: var(--cream); }
+.backup-columns { align-items: start; }
+.booklet-preview { display: none; }
+@media print {
+  body:has(.booklet-preview h1) .container { padding: 0; }
+  body:has(.booklet-preview h1) .backup-view > :not(.booklet-preview) { display: none !important; }
+  body:has(.booklet-preview h1) .booklet-preview { display: block; }
+  .booklet-preview article { break-inside: avoid; padding: .55rem; border-bottom: 1px solid #ccc; }
+}
+.more-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; }
+.more-card { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .64rem; min-height: 5rem; }
+.more-card strong, .more-card small { display: block; }
+.more-card small { color: var(--muted); }
+.more-card > svg { color: var(--muted); }
+.madinah-hero { display: grid; justify-items: center; background: var(--cream); padding-block: .45rem .65rem; }
+.madinah-art { width: min(100%, 30rem); animation: appear .8s ease both; }
+.madinah-map { display: grid; min-height: 12rem; position: relative; grid-template-areas: '. uhud .' 'baqi nabawi .' '. quba .'; justify-items: center; align-items: center; padding: .45rem; border-radius: .8rem; background: var(--sage); gap: .3rem; }
+.madinah-map::before { position: absolute; content: ''; inset: .6rem 50%; border-inline-start: 1px dashed var(--muted); }
+.madinah-map button { position: relative; color: var(--accent); background: var(--surface); border: 1px solid var(--border); border-radius: .6rem; padding: .34rem .48rem; min-height: 44px; display: flex; align-items: center; gap: .27rem; }
+.madinah-map button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
+.map-uhud { grid-area: uhud; } .map-nabawi { grid-area: nabawi; } .map-baqi { grid-area: baqi; } .map-quba { grid-area: quba; }
+@media (max-width: 800px) { .more-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 550px) { .more-grid { grid-template-columns: minmax(0,1fr); } }
+.map-step .pilgrim-art { width: 1.6rem; height: 1.85rem; animation: pilgrim-arrive 440ms both; }
+@keyframes pilgrim-arrive { from { opacity: .38; transform: translateY(-9px); } to { opacity: 1; transform: translateY(0); } }
+.reader-body.quran-text { font-size: 1.63rem; }
+.reader-body.quran-text.reading-large { font-size: 2.02rem; }

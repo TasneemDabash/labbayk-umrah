@@ -1,0 +1,72 @@
+{
+  "source": "http://127.0.0.1:4280/labbayk-umrah/",
+  "release": "0e9eee9259046694511a",
+  "bytes": 2923284,
+  "files": 36,
+  "gzip": 945478,
+  "entry": {
+    "path": "assets/index-DzUhsZr2.js",
+    "bytes": 392240,
+    "hash": "48a8e7e9e7f8b965c0a8ba6b03ef4214a06ccd34c5fd769a471a38499e95ad4f",
+    "group": "shell"
+  },
+  "snapshot": {
+    "identical": true,
+    "bytesOnline": 147727,
+    "bytesOffline": 147727
+  },
+  "metrics": [
+    {
+      "engine": "Chromium",
+      "version": "156.0.8078.4",
+      "values": [
+        {
+          "online": 471,
+          "offline": 714
+        },
+        {
+          "online": 389,
+          "offline": 441
+        },
+        {
+          "online": 318,
+          "offline": 460
+        },
+        {
+          "online": 420,
+          "offline": 593
+        },
+        {
+          "online": 302,
+          "offline": 429
+        }
+      ]
+    },
+    {
+      "engine": "WebKit",
+      "version": "27.2",
+      "values": [
+        {
+          "online": 866,
+          "offline": 632
+        },
+        {
+          "online": 421,
+          "offline": 667
+        },
+        {
+          "online": 323,
+          "offline": 469
+        },
+        {
+          "online": 247,
+          "offline": 334
+        },
+        {
+          "online": 231,
+          "offline": 324
+        }
+      ]
+    }
+  ]
+}

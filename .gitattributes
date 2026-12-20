@@ -1,0 +1,3 @@
+# Preserve the exact Tanzil source downloads, including line endings.
+/public/data/tanzil-uthmani.txt -text
+/public/data/tanzil-metadata.xml -text

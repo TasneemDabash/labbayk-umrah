@@ -1,0 +1,30 @@
+{
+  "kind": "labbayk-profile",
+  "version": 1,
+  "createdAt": "2026-12-20T00:00:00.000Z",
+  "name": "",
+  "categories": ["مثال للاستيراد"],
+  "people": [
+    {
+      "id": "example-person-1",
+      "name": "شخص تجريبي",
+      "nickname": "",
+      "relationship": "مثال توضيحي",
+      "category": "أخرى",
+      "gender": "neutral",
+      "prayers": ["يا رب يسّر لي ولأحبّتي الخير."],
+      "notes": "",
+      "favorite": false,
+      "tracked": []
+    }
+  ],
+  "prayers": [
+    {
+      "id": "example-prayer-1",
+      "title": "دعاء تجريبي",
+      "text": "يا رب بارك لنا في وقتنا وعملنا.",
+      "category": "مثال للاستيراد",
+      "people": ["example-person-1"]
+    }
+  ]
+}

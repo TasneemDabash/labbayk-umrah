@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { profile } from '../profiles/profile'
 
-export const SCHEMA = 3
+export const SCHEMA = 4
 export const TOTAL = 7
 export const STAGE_COUNT = 8
 export const PLAN_NOTE = 'هذا التقسيم للتنظيم الشخصي فقط، ولا يوجد دعاء مخصوص واجب لكل شوط.'
@@ -40,7 +40,10 @@ export const personSchema = z.object({
   gender: z.enum(['female', 'male', 'neutral']),
   prayers: z.array(text.min(1)).max(100), notes: text,
   favorite: z.boolean(), tracked: z.array(z.enum(TRACKS)).max(5),
+  openedAt: time.optional(),
 })
+export const newPersonPrayersSchema = z.object({ general: text.min(1), deceased: text.min(1) })
+const peopleOrderSchema = z.enum(['manual', 'name', 'recent', 'oldest'])
 export const letterSchema = z.object({
   id, title: short, text, category: short, favorite: z.boolean(), fulfilled: z.boolean(),
 })
@@ -138,10 +141,14 @@ export const stateSchema = z.object({
   backupDate: optionalDate, offlineDate: optionalDate, challenge: challengeSchema.nullable(),
   resume: resumeSchema.default('home'),
   umrahs: umrahsSchema.optional(),
+  peopleOrder: peopleOrderSchema.optional(),
+  newPersonPrayers: newPersonPrayersSchema.optional(),
 })
 
 export type Prayer = z.infer<typeof prayerSchema>
 export type Person = z.infer<typeof personSchema>
+export type PeopleOrder = z.infer<typeof peopleOrderSchema>
+export type NewPersonPrayers = z.infer<typeof newPersonPrayersSchema>
 export type Letter = z.infer<typeof letterSchema>
 export type VaultData = z.infer<typeof vaultDataSchema>
 export type Sealed = z.infer<typeof sealedSchema>
@@ -221,7 +228,7 @@ export function newState(): State {
 
 export function migrateState(raw: unknown): State {
   if (raw === undefined) return newState()
-  if (raw && typeof raw === 'object' && 'schema' in raw && raw.schema === 2) {
+  if (raw && typeof raw === 'object' && 'schema' in raw && (raw.schema === 2 || raw.schema === 3)) {
     return stateSchema.parse({ ...raw, schema: SCHEMA })
   }
   if (raw && typeof raw === 'object' && 'schema' in raw && raw.schema === 1) {

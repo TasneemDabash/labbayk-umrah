@@ -4,17 +4,42 @@ import { useSwipe } from '../components/hooks'
 import { Dialog, Empty, Heading, NavLink, Progress, Search, Toggle, VaultAccess, useConfirm } from '../components/ui'
 import { ar, normalize } from '../content/ar'
 import { announce, change, useStore } from '../database/store'
-import { move, newId, PERSON_CATEGORIES, toggle, TRACKS, type Person, type State } from '../database/model'
+import {
+  move, newId, PERSON_CATEGORIES, toggle, TRACKS,
+  type NewPersonPrayers, type PeopleOrder, type Person, type State,
+} from '../database/model'
 import { useUpdateGuard } from '../offline/client'
 import { changeVault, useVault } from '../security/vault'
 
 const locations = ['في الطواف', 'في السعي', 'في السجود', 'في المدينة', ''] as const
-function defaultPerson(): Person {
-  return { id: '', name: '', nickname: '', relationship: '', category: PERSON_CATEGORIES[0], gender: 'neutral',
-    prayers: [], notes: '', favorite: false, tracked: [] }
+const names = new Intl.Collator('ar', { sensitivity: 'base', numeric: true })
+const orderLabels: Record<PeopleOrder, string> = {
+  manual: 'ترتيبي اليدوي',
+  name: 'أبجديًا',
+  recent: 'الأحدث فتحًا أولًا',
+  oldest: 'الأحدث فتحًا آخرًا',
 }
 
-function PersonEditor({ entry, priv, close }: { entry: Person; priv: boolean; close: () => void }) {
+function defaultPerson(prayers?: NewPersonPrayers): Person {
+  return { id: '', name: '', nickname: '', relationship: '', category: PERSON_CATEGORIES[0], gender: 'neutral',
+    prayers: prayers ? [prayers.general] : [], notes: '', favorite: false, tracked: [] }
+}
+
+function rememberVisit(people: Person[], id: string, previousId?: string | null) {
+  const person = people.find(item => item.id === id)
+  if (!person) return false
+  if (previousId && previousId !== id) {
+    const previous = people.find(item => item.id === previousId)
+    if (previous && previous.openedAt === undefined) previous.openedAt = 1
+  }
+  const latest = people.reduce((time, item) => Math.max(time, item.openedAt ?? 0), 0)
+  person.openedAt = Math.max(Date.now(), Math.min(latest + 1, Number.MAX_SAFE_INTEGER))
+  return true
+}
+
+function PersonEditor({ entry, priv, defaults, close }: {
+  entry: Person; priv: boolean; defaults?: NewPersonPrayers; close: () => void
+}) {
   const { key } = useVault()
   const [draft, setDraft] = useState(entry)
   const [secret, setSecret] = useState(priv)
@@ -23,6 +48,14 @@ function PersonEditor({ entry, priv, close }: { entry: Person; priv: boolean; cl
   useUpdateGuard(true)
   function field<K extends keyof Person>(name: K, value: Person[K]) {
     setDraft(previous => ({ ...previous, [name]: value }))
+  }
+  function selectCategory(category: string) {
+    if (entry.id || !defaults) { field('category', category); return }
+    setDraft(previous => {
+      const oldPrayer = previous.category === 'المتوفون' ? defaults.deceased : defaults.general
+      const newPrayer = category === 'المتوفون' ? defaults.deceased : defaults.general
+      return { ...previous, category, prayers: previous.prayers.map(prayer => prayer === oldPrayer ? newPrayer : prayer) }
+    })
   }
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -34,7 +67,7 @@ function PersonEditor({ entry, priv, close }: { entry: Person; priv: boolean; cl
     const update = (items: Person[]) => {
       const index = items.findIndex(item => item.id === person.id)
       if (index < 0) items.push(person)
-      else items[index] = person
+      else items[index] = { ...person, openedAt: Math.max(person.openedAt ?? 0, items[index].openedAt ?? 0) || undefined }
     }
     setBusy(true)
     const done = secret || priv ? await changeVault(data => {
@@ -59,7 +92,7 @@ function PersonEditor({ entry, priv, close }: { entry: Person; priv: boolean; cl
       <div className="form-grid">
         <label>اللقب (اختياري)<input value={draft.nickname} maxLength={180} onChange={e => field('nickname', e.currentTarget.value)}/></label>
         <label>صلة القرابة أو المعرفة<input value={draft.relationship} maxLength={180} onChange={e => field('relationship', e.currentTarget.value)}/></label>
-        <label>التصنيف<select value={draft.category} onChange={e => field('category', e.currentTarget.value)}>
+        <label>التصنيف<select value={draft.category} onChange={e => selectCategory(e.currentTarget.value)}>
           {PERSON_CATEGORIES.map(item => <option key={item}>{item}</option>)}</select></label>
         <label>صيغة المتابعة<select value={draft.gender} onChange={e => field('gender', e.currentTarget.value as Person['gender'])}>
           <option value="neutral">صيغة عامة</option><option value="female">مؤنّث</option><option value="male">مذكّر</option>
@@ -93,39 +126,59 @@ export default function People() {
   const [filter, setFilter] = useState<'all' | 'pending' | 'favorites'>('all')
   const [privateList, setPrivate] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const [viewerOrder, setViewerOrder] = useState<string[]>([])
   const [editor, setEditor] = useState<{ person: Person; secret: boolean }>()
   const [prayerIndex, setPrayerIndex] = useState(0)
   const [append, setAppend] = useState(false)
   const [newPrayer, setNewPrayer] = useState('')
   const items = privateList ? content?.people ?? [] : state.people
+  const peopleById = new Map(items.map(person => [person.id, person]))
+  const order = state.peopleOrder ?? 'manual'
   const normalized = normalize(query)
   const visible = items.filter(person =>
     (!category || category === person.category) && (filter !== 'pending' || !person.tracked.length) &&
     (filter !== 'favorites' || person.favorite) &&
     (!normalized || normalize([person.name, person.nickname, person.relationship].join(' ')).includes(normalized)),
   )
-  const person = items.find(person => person.id === selected)
+  if (order === 'name') visible.sort((a, b) => names.compare(a.name, b.name))
+  else if (order !== 'manual') {
+    const last = privateList ? null : state.personLast
+    const opened = (person: Person) => person.openedAt ?? (person.id === last ? 1 : 0)
+    const direction = order === 'recent' ? 1 : -1
+    visible.sort((a, b) => direction * (opened(b) - opened(a)))
+  }
+  const person = selected ? peopleById.get(selected) : undefined
   const linked = (privateList ? [...content?.prayers ?? [], ...state.prayers] : state.prayers)
     .filter(prayer => person && prayer.people.includes(person.id)).map(prayer => prayer.text)
   const cards = [...person?.prayers ?? [], ...linked]
   const completed = items.filter(person => person.tracked.length > 0).length
-  const index = visible.findIndex(person => person.id === selected)
+  const sequence = viewerOrder.filter(id => peopleById.has(id))
+  const index = selected ? sequence.indexOf(selected) : -1
   useUpdateGuard(append)
   useEffect(() => {
-    if (!key && privateList) { setSelected(null); setEditor(undefined); setAppend(false); setNewPrayer('') }
+    if (!key && privateList) { setSelected(null); setViewerOrder([]); setEditor(undefined); setAppend(false); setNewPrayer('') }
   }, [key, privateList])
 
-  function open(id: string) {
+  function showPerson(id: string) {
     setSelected(id)
     setPrayerIndex(0)
     setAppend(false)
-    if (!privateList) void change(draft => { if (draft.personLast === id) return false; draft.personLast = id })
+    setNewPrayer('')
+    if (privateList) void changeVault(vault => { rememberVisit(vault.people, id) })
+    else void change(draft => {
+      if (!rememberVisit(draft.people, id, draft.personLast)) return false
+      draft.personLast = id
+    })
+  }
+  function open(id: string) {
+    setViewerOrder(visible.map(person => person.id))
+    showPerson(id)
   }
   function close() {
-    setSelected(null); setAppend(false); setNewPrayer('')
+    setSelected(null); setViewerOrder([]); setAppend(false); setNewPrayer('')
   }
   function turn(direction: number) {
-    if (visible.length > 1 && index >= 0) open(visible[(index + direction + visible.length) % visible.length].id)
+    if (sequence.length > 1 && index >= 0) showPerson(sequence[(index + direction + sequence.length) % sequence.length])
   }
   function stepPrayer(step: number) {
     setPrayerIndex(position => (position + step + cards.length) % cards.length)
@@ -179,7 +232,8 @@ export default function People() {
   }
   return <div className="page-stack">
     <Heading title="أحبّتي" subtitle="الأسماء والدعوات اللي بدّك تتذكّريها وإنتِ في العمرة."
-      actions={<button className="btn primary" disabled={!ready || privateList && !key} onClick={() => setEditor({ person: defaultPerson(), secret: privateList })}><Icon name="plus"/> إضافة شخص</button>}/>
+      actions={<button className="btn primary" disabled={!ready || privateList && !key}
+        onClick={() => setEditor({ person: defaultPerson(state.newPersonPrayers), secret: privateList })}><Icon name="plus"/> إضافة شخص</button>}/>
     <div className="card stack">
       <div className="segmented" aria-label="نوع القائمة">
         <button aria-pressed={!privateList} onClick={() => { setPrivate(false); close() }}>قائمتي</button>
@@ -200,6 +254,12 @@ export default function People() {
           <button aria-pressed={filter === 'pending'} onClick={() => setFilter('pending')}>لسه ما دعوت</button>
           <button aria-pressed={filter === 'favorites'} onClick={() => setFilter('favorites')}>المفضّلون</button>
         </div>
+        <label>ترتيب الأسماء<select value={order} onChange={event => {
+          const next = event.currentTarget.value as PeopleOrder
+          void change(draft => { draft.peopleOrder = next })
+        }}>
+          {Object.entries(orderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
         {!privateList && <div className="row wrap">
           <button className="btn ghost compact" disabled={!visible.length} onClick={() => open(visible[Math.floor(Math.random() * visible.length)].id)}><Icon name="spark"/> شخص عشوائي</button>
           {state.personLast && items.some(item => item.id === state.personLast) && <button className="btn ghost compact" onClick={() => { if (state.personLast) open(state.personLast) }}>تابعي من آخر شخص</button>}
@@ -218,7 +278,7 @@ export default function People() {
             message="إذا عندك ملف أحبّتي، استورديه من الملفات عشان تظهر الأسماء والأدعية هون.">
             <NavLink to="backup" search="from=people" className="btn primary" icon="folder">استوردي قائمة أحبّتي</NavLink>
           </Empty>
-      : <div className="split">{visible.map((item, order) => <article className="card stack person-entry" key={item.id}>
+      : <div className="split">{visible.map((item, position) => <article className="card stack person-entry" key={item.id}>
         <div className="list-row">
           <button className="person-open" onClick={() => open(item.id)}>
             <span className="tile-icon"><Icon name="people"/></span>
@@ -229,11 +289,11 @@ export default function People() {
         </div>
         <div className="row between wrap">
           <span className="subtle">{ar(item.prayers.length)} أدعية {item.tracked.length ? '· متابعة محفوظة' : ''}</span>
-          <div className="row">
+          {order === 'manual' && <div className="row">
             <button className="icon-button" aria-label="حرّكي الشخص للأعلى" disabled={items[0]?.id === item.id} onClick={() => reorder(item.id, -1)}><Icon name="right" className="turn-up"/></button>
             <button className="icon-button" aria-label="حرّكي الشخص للأسفل" disabled={items.at(-1)?.id === item.id} onClick={() => reorder(item.id, 1)}><Icon name="right" className="turn-down"/></button>
-            <span className="sr-only">الشخص {ar(order + 1)}</span>
-          </div>
+            <span className="sr-only">الشخص {ar(position + 1)}</span>
+          </div>}
         </div>
       </article>)}</div>)}
     <div className="row wrap">
@@ -267,10 +327,11 @@ export default function People() {
         <button className="btn danger compact" onClick={() => void remove(person)}><Icon name="trash"/> حذف</button>
       </div>
       <div className="row between wrap rule-top">
-        <button className="btn ghost compact" disabled={visible.length < 2 || index < 0} onClick={() => turn(-1)}><Icon name="right"/> الشخص السابق</button>
-        <button className="btn ghost compact" disabled={visible.length < 2 || index < 0} onClick={() => turn(1)}>الشخص التالي <Icon name="left"/></button>
+        <button className="btn ghost compact" disabled={sequence.length < 2 || index < 0} onClick={() => turn(-1)}><Icon name="right"/> الشخص السابق</button>
+        <button className="btn ghost compact" disabled={sequence.length < 2 || index < 0} onClick={() => turn(1)}>الشخص التالي <Icon name="left"/></button>
       </div>
     </Dialog>}
-    {editor && (!editor.secret || key) && <PersonEditor entry={editor.person} priv={editor.secret} close={() => setEditor(undefined)}/>}
+    {editor && (!editor.secret || key) && <PersonEditor entry={editor.person} priv={editor.secret}
+      defaults={state.newPersonPrayers} close={() => setEditor(undefined)}/>}
   </div>
 }

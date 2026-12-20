@@ -456,6 +456,60 @@ test('the empty People list imports names and prayers locally and clears filters
   await expect(page.getByRole('dialog').getByText('يا رب يسّر لي ولأحبّتي الخير.')).toBeVisible()
 })
 
+test('People sorts by name or last visit and prefills a new card offline', async ({ page, context }) => {
+  await prepare(page)
+  await block(context)
+  await route(page, 'people')
+  await page.getByRole('link', { name: 'استوردي قائمة أحبّتي' }).click()
+  const sample = {
+    kind: 'labbayk-profile', version: 1, createdAt: new Date().toISOString(), prayers: [],
+    people: ['هدى', 'أمينة', 'بلال'].map((name, i) => ({
+      id: 'sample-' + i, name, nickname: '', relationship: '', gender: 'neutral', category: 'أخرى',
+      prayers: [], notes: '', favorite: false, tracked: [],
+    })),
+    newPersonPrayers: { general: 'يا رب ارزق السعادة وراحة البال.', deceased: 'يا رب ارحم هذه الروح.' },
+  }
+  await page.getByLabel('اختاري ملف JSON').setInputFiles({
+    name: 'example.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sample)),
+  })
+  await page.getByRole('button', { name: 'ادمجي البيانات' }).click()
+  const sort = page.getByLabel('ترتيب الأسماء')
+  const cards = page.locator('.person-entry strong')
+  await expect(cards).toHaveText(['هدى', 'أمينة', 'بلال'])
+  await sort.selectOption('name')
+  await expect(cards).toHaveText(['أمينة', 'بلال', 'هدى'])
+  const dialog = page.getByRole('dialog')
+  const close = dialog.getByRole('button', { name: 'إغلاق' })
+  for (const name of ['بلال', 'هدى', 'أمينة']) {
+    await page.locator('.person-open').filter({ hasText: name }).click()
+    await close.click()
+  }
+  await sort.selectOption('recent')
+  await expect(cards).toHaveText(['أمينة', 'هدى', 'بلال'])
+  await sort.selectOption('oldest')
+  await expect(cards).toHaveText(['بلال', 'هدى', 'أمينة'])
+  await page.locator('.person-open').filter({ hasText: 'بلال' }).click()
+  const next = dialog.getByRole('button', { name: 'الشخص التالي' })
+  await next.click()
+  await expect(dialog).toHaveAccessibleName('هدى')
+  await next.click()
+  await expect(dialog).toHaveAccessibleName('أمينة')
+  await close.click()
+  await page.reload()
+  await expect(sort).toHaveValue('oldest')
+  await expect(cards).toHaveText(['بلال', 'هدى', 'أمينة'])
+
+  await page.getByRole('button', { name: 'إضافة شخص' }).click()
+  const prayer = dialog.getByLabel('الدعاء ١')
+  await expect(prayer).toHaveValue(sample.newPersonPrayers.general)
+  await dialog.getByLabel('التصنيف').selectOption('المتوفون')
+  await expect(prayer).toHaveValue(sample.newPersonPrayers.deceased)
+  await dialog.getByLabel('الاسم', { exact: true }).fill('شخص جديد')
+  await dialog.getByRole('button', { name: 'احفظي الشخص' }).click()
+  await page.locator('.person-open').filter({ hasText: 'شخص جديد' }).click()
+  await expect(dialog.getByText(sample.newPersonPrayers.deceased)).toBeVisible()
+})
+
 test('reduced-motion route steps and offline run manually confirmed in simulated standalone mode', async ({ page, context }) => {
   await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { configurable: true, get: () => true }))
   await prepare(page)

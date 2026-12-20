@@ -113,6 +113,8 @@ describe('backup and local encryption', () => {
     const state = newState()
     state.prayers.push({ id: 'a', title: 'مثال', text: 'صياغة تجريبية', category: 'أخرى', people: [] })
     state.real.tawaf.count = 2
+    state.peopleOrder = 'oldest'
+    state.newPersonPrayers = { general: 'دعاء عام تجريبي', deceased: 'دعاء تجريبي للمتوفّى' }
     addUmrahs(state, [{ id: 'relative-1', name: 'قريب تجريبي' }])
     sessionFor(state, 'real', 'relative-1')!.sai.count = 3
     rememberUmrah(state, 'relative-1', 'sai')
@@ -132,19 +134,21 @@ describe('backup and local encryption', () => {
     applyImport(current, recovered, false)
     expect(current.prayers).toHaveLength(1)
     expect(current.real.tawaf.count).toBe(2)
+    expect(current.peopleOrder).toBe('oldest')
+    expect(current.newPersonPrayers).toEqual(state.newPersonPrayers)
     expect(sessionFor(current, 'real', 'relative-1')?.sai.count).toBe(3)
     expect(current.umrahs?.selected).toBe('relative-1')
     await expect(readImport(new File(['{"broken"'], 'data.json'))).rejects.toThrow('تالف')
     await expect(exportBackup(state, false, vault, undefined)).rejects.toThrow('مشفّرة')
   })
 
-  it('restores a version 2 backup and migrates its real progress to the self session', async () => {
+  it.each([2, 3])('restores a version %i backup and migrates its real progress to the self session', async version => {
     const source = newState()
     source.real.stage = 4
     source.real.tawaf.count = 5
     source.resume = 'tawaf'
     const saved = JSON.parse(await (await exportBackup(source, false, undefined, undefined)).file.text())
-    saved.data.state.schema = 2
+    saved.data.state.schema = version
     saved.checksum = createHash('sha256').update(JSON.stringify(saved.data)).digest('hex')
     const file = new File([JSON.stringify(saved)], 'old.labbayk-backup.json')
     const restored = await unpack(await readImport(file), '')
@@ -153,7 +157,7 @@ describe('backup and local encryption', () => {
     expect(current.schema).toBe(SCHEMA)
     expect(current.real.tawaf.count).toBe(5)
     expect(current.resume).toBe('tawaf')
-    expect(migrateState({ ...source, schema: 2 }).real).toEqual(source.real)
+    expect(migrateState({ ...source, schema: version }).real).toEqual(source.real)
   })
 
   it('imports a repeatable profile, remaps deduped people and preserves prayer links', async () => {
@@ -161,6 +165,7 @@ describe('backup and local encryption', () => {
     const contact = { id: 'source', name: 'شخص تجريبي', nickname: '', gender: 'neutral' as const, relationship: 'صديق',
       category: 'أخرى', prayers: [], notes: '', favorite: false, tracked: [] }
     source.people.push(contact)
+    source.newPersonPrayers = { general: 'دعاء عام تجريبي', deceased: 'دعاء تجريبي للمتوفّى' }
     addUmrahs(source, [{ id: 'relative-1', name: 'قريب تجريبي' }])
     source.prayers.push({ id: 'a', title: 'مثال', text: 'صياغة تجريبية', category: 'أخرى', people: ['source'] })
     const current = newState()
@@ -172,6 +177,7 @@ describe('backup and local encryption', () => {
     expect(current.umrahs?.entries).toHaveLength(1)
     expect(sessionFor(current, 'real', 'relative-1')?.tawaf.count).toBe(1)
     expect(current.people.map(p => p.id)).toEqual(['local'])
+    expect(current.newPersonPrayers).toEqual(source.newPersonPrayers)
     expect(current.prayers[0].people).toEqual(['local'])
     const index = mergePeople(current.people, [])
     const ids = mergePrayers(current.prayers, source.prayers, index)

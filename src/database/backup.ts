@@ -4,7 +4,8 @@ import type { Reading } from '../content/prayers'
 import { QURAN_NOTICE } from '../content/quran-data'
 import { escapeHTML } from '../components/files'
 import {
-  addUmrahs, newState, personSchema, prayerSchema, SCHEMA, sealedSchema, stateSchema, umrahTargetsSchema, unique, vaultDataSchema,
+  addUmrahs, newPersonPrayersSchema, newState, personSchema, prayerSchema, SCHEMA, sealedSchema, stateSchema,
+  umrahTargetsSchema, unique, vaultDataSchema,
   type Person, type Prayer, type Session, type State, type VaultData,
 } from './model'
 import { base64, keyFor, newKey, seal, unseal } from '../security/crypto'
@@ -16,8 +17,12 @@ const FORMAT = 2
 const MAX_BYTES = 32 * 1024 * 1024
 const date = z.string().datetime()
 const stateExport = stateSchema.omit({ revision: true, sealed: true, letters: true, challenge: true, backupDate: true, offlineDate: true })
-const legacyStateExport = stateExport.omit({ umrahs: true }).extend({ schema: z.literal(2) })
-const payloadSchema = z.object({ state: z.discriminatedUnion('schema', [stateExport, legacyStateExport]), vault: vaultDataSchema.optional() })
+const version3StateExport = stateExport.omit({ peopleOrder: true, newPersonPrayers: true }).extend({ schema: z.literal(3) })
+const version2StateExport = version3StateExport.omit({ umrahs: true }).extend({ schema: z.literal(2) })
+const payloadSchema = z.object({
+  state: z.discriminatedUnion('schema', [stateExport, version3StateExport, version2StateExport]),
+  vault: vaultDataSchema.optional(),
+})
 const backupSchema = z.object({
   kind: z.literal('labbayk-backup'), version: z.literal(FORMAT), createdAt: date,
   data: payloadSchema.optional(), checksum: z.string().regex(/^[a-f0-9]{64}$/).optional(), encrypted: sealedSchema.optional(),
@@ -27,6 +32,7 @@ const profileSchema = z.object({
   name: z.string().max(180).optional(), prayers: z.array(prayerSchema).max(10000),
   people: z.array(personSchema).max(10000), categories: z.array(z.string().min(1).max(180)).max(300).default([]),
   umrahs: umrahTargetsSchema.optional(),
+  newPersonPrayers: newPersonPrayersSchema.optional(),
 })
 type StoredPayload = z.infer<typeof payloadSchema>
 export type Payload = { state: z.infer<typeof stateExport>; vault?: VaultData }
@@ -77,6 +83,7 @@ export function exportProfile(state: State) {
     kind: 'labbayk-profile', version: 1, createdAt: new Date().toISOString(),
     name: state.prefs.name, prayers: state.prayers, people: state.people, categories: state.categories,
     umrahs: state.umrahs?.entries.map(({ id, name }) => ({ id, name })),
+    newPersonPrayers: state.newPersonPrayers,
   })
   return new File([JSON.stringify(data, null, 2)], 'labbayk.labbayk-profile.json', { type: 'application/json' })
 }
@@ -124,6 +131,7 @@ export function mergePeople(current: Person[], incoming: Person[]) {
       previous.tracked = unique([...previous.tracked, ...item.tracked])
       previous.favorite ||= item.favorite
       previous.notes ||= item.notes
+      if (item.openedAt !== undefined && item.openedAt > (previous.openedAt ?? 0)) previous.openedAt = item.openedAt
     }
     targets.set(item.id, previous?.id ?? item.id)
   }
@@ -153,7 +161,9 @@ export function applyImport(current: State, parsed: Imported, replace: boolean) 
   const data = parsed.type === 'backup' ? parsed.data.state : parsed.data
   if (replace && parsed.type === 'backup') {
     Object.assign(current, structuredClone(parsed.data.state))
-    if (!parsed.data.state.umrahs) delete current.umrahs
+    for (const key of ['umrahs', 'peopleOrder', 'newPersonPrayers'] as const) {
+      if (parsed.data.state[key] === undefined) delete current[key]
+    }
     return
   }
   if (replace) {
@@ -166,6 +176,7 @@ export function applyImport(current: State, parsed: Imported, replace: boolean) 
   current.categories = unique([...current.categories, ...data.categories])
   if (parsed.type === 'profile') {
     addUmrahs(current, parsed.data.umrahs ?? [])
+    if (parsed.data.newPersonPrayers) current.newPersonPrayers = parsed.data.newPersonPrayers
     if (parsed.data.name && (replace || !current.prefs.name)) {
       current.prefs.name = parsed.data.name
       current.prefs.welcome = true
@@ -185,6 +196,8 @@ export function applyImport(current: State, parsed: Imported, replace: boolean) 
   current.recent = unique([...current.recent, ...mapped(remote.recent)]).slice(0, 75)
   current.read = unique([...current.read, ...mapped(remote.read)])
   current.personLast ??= remote.personLast ? people.get(remote.personLast) ?? null : null
+  current.peopleOrder ??= remote.peopleOrder
+  current.newPersonPrayers ??= remote.newPersonPrayers
   current.saiList = unique([...current.saiList, ...mapped(remote.saiList)])
   current.planEnabled ||= remote.planEnabled
   const defaultsPlan = newState().plan

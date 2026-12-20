@@ -12,15 +12,15 @@ const landmark3d: Record<string, [number, number, number]> = {
 }
 type Command = 'reset' | 'closer' | 'farther' | 'rotate'
 
-export default function Scene({ moving, point, onFailure }: {
-  moving: boolean; point: string; onFailure: (value: boolean) => void
+export default function Scene({ moving, point, angle, onFailure }: {
+  moving: boolean; point: string; angle: number; onFailure: (value: boolean) => void
 }) {
   const container = useRef<HTMLDivElement>(null)
   const command = useRef<((value: Command) => void) | null>(null)
   const invalid = useRef(onFailure)
-  const changes = useRef({ moving, point })
+  const changes = useRef({ moving, point, angle })
   invalid.current = onFailure
-  changes.current = { moving, point }
+  changes.current = { moving, point, angle }
   const draw = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -83,6 +83,9 @@ export default function Scene({ moving, point, onFailure }: {
     grid.position.y = -.18
     scene.add(grid)
     const person = new Group()
+    const marker = model(new CircleGeometry(5.2, 20), '#d9a24a', 0, .3, 0)
+    marker.rotation.x = -Math.PI / 2
+    person.add(marker)
     const body = model(new CylinderGeometry(1.4, 3.1, 6, 12), '#316d59', 0, 0, 0)
     body.position.y = 3
     person.add(body)
@@ -97,11 +100,16 @@ export default function Scene({ moving, point, onFailure }: {
 
     let visible = true
     let frame = 0
-    let phase = Math.PI / 4
+    let stopAngle = changes.current.angle
+    let phase = stopAngle
     let previous = 0
     let lost = false
     function render() {
       if (lost || !visible || document.hidden) return
+      if (stopAngle !== changes.current.angle) {
+        stopAngle = changes.current.angle
+        phase = stopAngle
+      }
       const coord = landmark3d[changes.current.point] ?? landmark3d.black
       highlighter.position.set(coord[0], coord[1] + 4, coord[2])
       person.position.set(76 * Math.cos(phase), 0, 74 * Math.sin(phase))
@@ -121,7 +129,7 @@ export default function Scene({ moving, point, onFailure }: {
     }
     draw.current = schedule
     command.current = value => {
-      if (value === 'reset') { phase = Math.PI / 4; controls.reset() }
+      if (value === 'reset') { phase = stopAngle; controls.reset() }
       else {
         const position = camera.position.clone().sub(controls.target)
         if (value === 'rotate') position.applyAxisAngle(new Vector3(0, 1, 0), Math.PI / 5)
@@ -173,7 +181,7 @@ export default function Scene({ moving, point, onFailure }: {
       draw.current = null
     }
   }, [])
-  useEffect(() => { draw.current?.() }, [moving, point])
+  useEffect(() => { draw.current?.() }, [moving, point, angle])
   return <>
     <div className="scene-container" ref={container}/>
     <p className="subtle">اسحبي بإصبع للدوران، وبإصبعين قرّبي أو بعّدي.</p>

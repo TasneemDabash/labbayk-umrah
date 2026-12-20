@@ -38,7 +38,7 @@ function Screen({ route, path }: { route: Route; path: string }) {
   if (route === 'quran' || route === 'adhkar') return <Quran adhkarOnly={route === 'adhkar'}/>
   if (route === 'emergency' || route === 'lost') return <Emergency lost={route === 'lost'}/>
   if (route === 'offline') return <Offline/>
-  if (route === 'backup') return <Backup/>
+  if (route === 'backup') return <Backup fromPeople={params(path).get('from') === 'people'}/>
   if (route === 'tasbeeh' || route === 'letters' && profile.features.letters) return <Personal letters={route === 'letters'}/>
   return <More route={route}/>
 }

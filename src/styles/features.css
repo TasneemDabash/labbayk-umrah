@@ -78,9 +78,6 @@
 .scene-container { height: clamp(13rem, 40vw, 21rem); overflow: hidden; border-radius: .9rem; background: #e7ebdf; }
 .scene-container canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .tawaf-diagram { border-radius: .9rem; width: 100%; height: auto; }
-.diagram-route { transform-origin: 220px 147px; }
-.tawaf-diagram.playing .diagram-route { animation: orbit 8.5s linear infinite; }
-@keyframes orbit { to { transform: rotate(-360deg); } }
 .landmarks { gap: .4rem; }
 .landmark-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-inline-end: .45rem; }
 .simulation-layout { align-items: start; }

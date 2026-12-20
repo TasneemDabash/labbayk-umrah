@@ -185,7 +185,7 @@ export default function People() {
         <button aria-pressed={!privateList} onClick={() => { setPrivate(false); close() }}>قائمتي</button>
         <button aria-pressed={privateList} onClick={() => { setPrivate(true); close() }}><Icon name="lock" size={16}/> القائمة الخاصة</button>
       </div>
-      {(!privateList || key) && <>
+      {(!privateList || key) && items.length > 0 && <>
         <div className="section-head"><h2>متابعة الدعاء</h2><span className="tag">{ar(completed)} من {ar(items.length)}</span></div>
         <Progress value={completed} max={Math.max(items.length, 1)} label="الأشخاص الذين دعوت لهم"/>
         <p className="subtle">علامات الدعاء للتنظيم الشخصي.</p>
@@ -207,8 +207,17 @@ export default function People() {
       </>}
     </div>
     {privateList && <VaultAccess/>}
-    {(!privateList || key) && (!visible.length ? <Empty title="القائمة فاضية هون" icon="people"
-      message={items.length ? 'جرّبي تصنيفًا أو بحثًا ثانيًا.' : 'أضيفي الشخص الأول، وبعدها اكتبي دعاءً تتذكّريه به.'}/>
+    {ready && (!privateList || key) && (!visible.length
+      ? items.length > 0
+        ? <Empty title="ما في أسماء بتطابق البحث أو التصفية" icon="people">
+          <button className="btn secondary" onClick={() => { setQuery(''); setCategory(''); setFilter('all') }}>اعرضي كل الأسماء</button>
+        </Empty>
+        : privateList
+          ? <Empty title="القائمة الخاصة فاضية" icon="people" message="أضيفي شخصًا وأدعيته من زر «إضافة شخص»."/>
+          : <Empty title="قائمة أحبّتي على هالجهاز فاضية" icon="people"
+            message="إذا عندك ملف أحبّتي، استورديه من الملفات عشان تظهر الأسماء والأدعية هون.">
+            <NavLink to="backup" search="from=people" className="btn primary" icon="folder">استوردي قائمة أحبّتي</NavLink>
+          </Empty>
       : <div className="split">{visible.map((item, order) => <article className="card stack person-entry" key={item.id}>
         <div className="list-row">
           <button className="person-open" onClick={() => open(item.id)}>

@@ -5,10 +5,11 @@ import { CountLabel, NavLink, Progress } from '../components/ui'
 import { ar } from '../content/ar'
 import { authentic } from '../content/hadith'
 import { stages } from '../content/guide'
+import { findUmrah, umrahDestination, umrahLabel } from '../database/model'
 import { change, useStore } from '../database/store'
 import { operational, useOffline } from '../offline/client'
 import { localSubtitle, profile } from '../profiles/profile'
-import type { Route } from '../components/router'
+import { umrahSearch, type Route } from '../components/router'
 
 const shortcuts: { route: Route; name: string; note: string; icon: IconName; tone: string }[] = [
   { route: 'tawaf', name: 'الطواف', note: 'عدّاد الأشواط', icon: 'kaaba', tone: 'sage' },
@@ -68,18 +69,22 @@ export function Intro() {
 export default function Home() {
   const { state, ready } = useStore()
   const offline = useOffline()
-  const { prefs, real } = state
-  const completed = real.stage === stages.length
-  const active = stages[real.stage]
+  const { prefs } = state
+  const umrahId = state.umrahs?.selected ?? null
+  const selected = findUmrah(state, umrahId)
+  const session = selected?.session ?? state.real
+  const search = umrahSearch(umrahId)
+  const completed = session.stage === stages.length
+  const active = stages[session.stage]
   const showShortcuts = shortcuts.filter(item => item.route !== 'people' || profile.features.people)
   return <div className="home page-stack">
+    <NavLink to="umrahs" className="btn primary home-umrah-entry" icon="kaaba">العمرة الفعلية <Icon name="left" size={17}/></NavLink>
     <section className="home-hero" aria-labelledby="welcome-title">
       <div className="hero-image"><img src={heroImage} alt="" width="780" height="530" fetchPriority="high"/></div>
       <div className="hero-copy">
         <span className="hero-kicker"><Icon name="spark" size={17}/> {prefs.name ? 'أهلًا ' + prefs.name : 'رفيقة العمرة'}</span>
         <h1 id="welcome-title">{profile.title}</h1>
         <p>{prefs.name ? localSubtitle(prefs.name) + ' · مناسككِ ودعاؤكِ في مكان واحد.' : 'مناسككِ ودعاؤكِ معكِ في كل خطوة.'}</p>
-        <NavLink to="journey" className="btn gold" icon="arrowLeft">{completed ? 'راجعي مناسككِ' : real.stage ? 'كمّلي رحلتكِ' : 'ابدئي رحلتكِ'}</NavLink>
       </div>
       <div className="hero-star star-a" aria-hidden="true">✦</div>
       <div className="hero-star star-b" aria-hidden="true">✧</div>
@@ -87,11 +92,14 @@ export default function Home() {
     <section className="home-core" aria-label="تقدّمكِ والوصول السريع">
       <div className="journey-summary card">
         <div className="summary-top row between">
-          <div className="row"><div className="tile-icon sage"><Icon name="flag"/></div><div><h2>مسار عمرتي</h2><p>{completed ? 'تقبّل الله منكِ' : active.title}</p></div></div>
-          <div className="count-pill"><CountLabel count={real.stage} total={stages.length}/></div>
+          <div className="row"><div className="tile-icon sage"><Icon name="flag"/></div><div><h2>عمرتي {umrahLabel(selected)}</h2><p>{completed ? 'تقبّل الله منكِ' : active.title}</p></div></div>
+          <div className="count-pill"><CountLabel count={session.stage} total={stages.length}/></div>
         </div>
-        <Progress value={real.stage} max={stages.length} label="تقدّم مراحل العمرة"/>
-        {active && <NavLink to="journey" className="text-link">تابعي من حيث توقّفتِ <Icon name="left" size={15}/></NavLink>}
+        <Progress value={session.stage} max={stages.length} label="تقدّم مراحل العمرة"/>
+        <NavLink to={umrahDestination(session, selected?.resume ?? state.resume)} search={search} className="text-link">
+          {completed ? 'راجعي المناسك' : session.stage || session.tawaf.count || session.sai.count ? 'تابعي من حيث توقّفتِ' : 'افتحي المناسك'}
+          <Icon name="left" size={15}/>
+        </NavLink>
       </div>
       <div className="home-offline card">
         <div className="row">
@@ -105,10 +113,10 @@ export default function Home() {
       <div className="section-head"><h2 id="home-shortcuts">وصول سريع</h2><NavLink to="more" className="text-link">كل الأدوات <Icon name="left" size={15}/></NavLink></div>
       <div className="quick-grid">
         {showShortcuts.map(({ route, name, note, icon, tone }) =>
-          <NavLink to={route} className="quick-card card" key={route}>
+          <NavLink to={route} search={route === 'tawaf' || route === 'sai' ? search : undefined} className="quick-card card" key={route}>
             <span className={'tile-icon ' + tone}><Icon name={icon}/></span>
-            <span className="quick-name">{name}<small>{route === 'tawaf' && real.tawaf.count > 0 ? ar(real.tawaf.count) + ' أشواط محفوظة' :
-              route === 'sai' && real.sai.count > 0 ? ar(real.sai.count) + ' أشواط محفوظة' : note}</small></span>
+            <span className="quick-name">{name}<small>{route === 'tawaf' && session.tawaf.count > 0 ? ar(session.tawaf.count) + ' أشواط محفوظة' :
+              route === 'sai' && session.sai.count > 0 ? ar(session.sai.count) + ' أشواط محفوظة' : note}</small></span>
             <Icon className="quick-arrow" name="left" size={14}/>
           </NavLink>)}
       </div>

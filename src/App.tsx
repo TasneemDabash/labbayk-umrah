@@ -1,14 +1,16 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './components/Icon'
-import { ConfirmProvider, NavLink } from './components/ui'
-import { go, href, params, pathTo, usePath, type Route } from './components/router'
+import { ConfirmProvider, Empty, NavLink } from './components/ui'
+import { go, href, params, pathTo, umrahSearch, usePath, type Route } from './components/router'
 import Home, { Intro } from './features/Home'
+import { findUmrah, rememberUmrah, STAGE_COUNT, TOTAL, type State } from './database/model'
 import { change, clearError, refresh, useStore } from './database/store'
 import { applyUpdate, checkReadiness, operational, useOffline } from './offline/client'
 import { useVaultLifecycle } from './security/vault'
 import { profile } from './profiles/profile'
 
 const Journey = lazy(() => import('./features/Journey'))
+const Umrahs = lazy(() => import('./features/Umrahs'))
 const Live = lazy(() => import('./features/Live'))
 const Prayers = lazy(() => import('./features/Prayers'))
 const People = lazy(() => import('./features/People'))
@@ -22,23 +24,39 @@ const More = lazy(() => import('./features/More'))
 
 const tabs: { route: Route; name: string; icon: IconName; active: Route[] }[] = [
   { route: 'home', name: 'الرئيسية', icon: 'home', active: ['home'] },
-  { route: 'journey', name: 'مناسكي', icon: 'kaaba', active: ['journey', 'tawaf', 'sai', 'practice', 'simulation', 'plan'] },
+  { route: 'journey', name: 'مناسكي', icon: 'kaaba', active: ['umrahs', 'journey', 'tawaf', 'sai', 'practice', 'simulation', 'plan'] },
   { route: 'prayers', name: 'أدعيتي', icon: 'hands', active: ['prayers'] },
   { route: 'people', name: 'أحبّتي', icon: 'people', active: ['people'] },
   { route: 'more', name: 'المزيد', icon: 'grid', active: ['more', 'settings', 'tasbeeh', 'quran', 'adhkar', 'madinah', 'letters', 'emergency', 'lost', 'offline', 'backup', 'help'] },
 ]
 
-function Screen({ route, path }: { route: Route; path: string }) {
+function Screen({ route, path, state, ready }: { route: Route; path: string; state: State; ready: boolean }) {
   if (route === 'home') return <Home/>
-  if (route === 'journey' || route === 'practice') return <Journey mode={route === 'practice' ? 'practice' : 'real'}/>
-  if (route === 'tawaf' || route === 'sai') return <Live kind={route} mode={params(path).get('practice') === '1' ? 'practice' : 'real'}/>
+  if (route === 'umrahs') return <Umrahs/>
+  if (route === 'journey' || route === 'practice' || route === 'tawaf' || route === 'sai') {
+    const query = params(path)
+    const mode = route === 'practice' || (route !== 'journey' && query.get('practice') === '1') ? 'practice' : 'real'
+    const umrahId = mode === 'real' ? query.get('umrah') || null : null
+    if (umrahId && !findUmrah(state, umrahId)) {
+      return ready ? <Empty title="العمرة مش موجودة على هالجهاز" icon="kaaba">
+        <NavLink to="umrahs" className="btn primary">افتحي قائمة عمراتي</NavLink>
+      </Empty> : <div className="loading" role="status">جاري فتح العمرة…</div>
+    }
+    const key = umrahId ? 'umrah:' + umrahId : mode
+    return route === 'tawaf' || route === 'sai'
+      ? <Live key={key} kind={route} mode={mode} umrahId={umrahId}/>
+      : <Journey key={key} mode={mode} umrahId={umrahId}/>
+  }
   if (route === 'simulation') return <Simulator/>
   if (route === 'prayers' || route === 'plan') return <Prayers plan={route === 'plan'} path={path}/>
   if (route === 'people' && profile.features.people) return <People/>
   if (route === 'quran' || route === 'adhkar') return <Quran adhkarOnly={route === 'adhkar'}/>
   if (route === 'emergency' || route === 'lost') return <Emergency lost={route === 'lost'}/>
   if (route === 'offline') return <Offline/>
-  if (route === 'backup') return <Backup fromPeople={params(path).get('from') === 'people'}/>
+  if (route === 'backup') {
+    const from = params(path).get('from')
+    return <Backup from={from === 'people' || from === 'umrahs' ? from : undefined}/>
+  }
   if (route === 'tasbeeh' || route === 'letters' && profile.features.letters) return <Personal letters={route === 'letters'}/>
   return <More route={route}/>
 }
@@ -66,6 +84,8 @@ function Layout() {
   const { state, ready, error, notice } = useStore()
   const offline = useOffline()
   const { prefs } = state
+  const umrahId = state.umrahs?.selected ?? null
+  const currentUmrah = findUmrah(state, umrahId)
   const main = useRef<HTMLElement>(null)
   const initialized = useRef(false)
   const previous = useRef(route)
@@ -98,10 +118,11 @@ function Layout() {
   useEffect(() => {
     if (!ready || initialized.current) return
     initialized.current = true
-    const current = state.resume
-    if (!path && prefs.welcome && current !== 'home' &&
-      (current === 'journey' || (state.real[current].count > 0 && state.real[current].count < 7))) go(current)
-  }, [path, ready, prefs.welcome, state])
+    const current = currentUmrah?.resume ?? state.resume
+    const session = currentUmrah?.session ?? state.real
+    if (!path && prefs.welcome && current !== 'home' && session.stage < STAGE_COUNT &&
+      (current === 'journey' || (session[current].count > 0 && session[current].count < TOTAL))) go(current, umrahSearch(umrahId))
+  }, [path, ready, prefs.welcome, state, currentUmrah, umrahId])
   useEffect(() => {
     if (previous.current === route) return
     previous.current = route
@@ -142,7 +163,7 @@ function Layout() {
       {!ready && !error && route === 'home' ? <div className="loading" role="status">جاري فتح لَبَّيْك…</div> :
         <ScreenBoundary key={route}>
           <Suspense fallback={<div className="loading" role="status">جاري فتح الصفحة…</div>}>
-            <Screen key={route} route={route} path={path}/>
+            <Screen key={route} route={route} path={path} state={state} ready={ready}/>
           </Suspense>
         </ScreenBoundary>}
       {route === 'more' && offline.waiting && <div className="card row wrap">
@@ -153,8 +174,13 @@ function Layout() {
     {!live && <nav className="tabbar" aria-label="التنقّل الرئيسي">
       <div className="tab-inner">{navigation.map(tab => {
         const active = tab.active.includes(route)
-        return <a href={href(tab.route)} className={'tab' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} key={tab.route}
-          onClick={() => { if (tab.route === 'home' && state.resume !== 'home') void change(s => { s.resume = 'home' }) }}>
+        return <a href={href(tab.route, tab.route === 'journey' ? umrahSearch(umrahId) : '')}
+          className={'tab' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} key={tab.route}
+          onClick={() => {
+            if (tab.route === 'home' && (currentUmrah?.resume ?? state.resume) !== 'home') {
+              void change(s => rememberUmrah(s, umrahId, 'home'))
+            }
+          }}>
           <span className="tab-icon"><Icon name={tab.icon}/></span><span>{tab.name}</span>
         </a>
       })}</div>

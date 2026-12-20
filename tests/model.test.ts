@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { openDB } from 'idb'
-import { confirmCount, migrateState, newSession, newState, saiDirection, SCHEMA } from '../src/database/model'
+import { addUmrahs, confirmCount, migrateState, newSession, newState, rememberUmrah, saiDirection, SCHEMA, sessionFor } from '../src/database/model'
 import { normalize } from '../src/content/ar'
 import { parseQuran, verseText } from '../src/content/quran-data'
 import { categories, getReadings } from '../src/content/prayers'
@@ -113,6 +113,9 @@ describe('backup and local encryption', () => {
     const state = newState()
     state.prayers.push({ id: 'a', title: 'مثال', text: 'صياغة تجريبية', category: 'أخرى', people: [] })
     state.real.tawaf.count = 2
+    addUmrahs(state, [{ id: 'relative-1', name: 'قريب تجريبي' }])
+    sessionFor(state, 'real', 'relative-1')!.sai.count = 3
+    rememberUmrah(state, 'relative-1', 'sai')
     state.emergency.hotelPhoto = 'data:image/jpeg;base64,YQ=='
     const vault = { people: [], prayers: [], letters: [{ id: 'private', title: 'سر تجريبي', text: 'قيمة خاصّة تجريبية', category: 'أسرار بيني وبين ربي', favorite: false, fulfilled: false }] }
     const plain = await exportBackup(state, false, undefined, undefined)
@@ -129,8 +132,28 @@ describe('backup and local encryption', () => {
     applyImport(current, recovered, false)
     expect(current.prayers).toHaveLength(1)
     expect(current.real.tawaf.count).toBe(2)
+    expect(sessionFor(current, 'real', 'relative-1')?.sai.count).toBe(3)
+    expect(current.umrahs?.selected).toBe('relative-1')
     await expect(readImport(new File(['{"broken"'], 'data.json'))).rejects.toThrow('تالف')
     await expect(exportBackup(state, false, vault, undefined)).rejects.toThrow('مشفّرة')
+  })
+
+  it('restores a version 2 backup and migrates its real progress to the self session', async () => {
+    const source = newState()
+    source.real.stage = 4
+    source.real.tawaf.count = 5
+    source.resume = 'tawaf'
+    const saved = JSON.parse(await (await exportBackup(source, false, undefined, undefined)).file.text())
+    saved.data.state.schema = 2
+    saved.checksum = createHash('sha256').update(JSON.stringify(saved.data)).digest('hex')
+    const file = new File([JSON.stringify(saved)], 'old.labbayk-backup.json')
+    const restored = await unpack(await readImport(file), '')
+    const current = newState()
+    applyImport(current, restored, true)
+    expect(current.schema).toBe(SCHEMA)
+    expect(current.real.tawaf.count).toBe(5)
+    expect(current.resume).toBe('tawaf')
+    expect(migrateState({ ...source, schema: 2 }).real).toEqual(source.real)
   })
 
   it('imports a repeatable profile, remaps deduped people and preserves prayer links', async () => {
@@ -138,11 +161,16 @@ describe('backup and local encryption', () => {
     const contact = { id: 'source', name: 'شخص تجريبي', nickname: '', gender: 'neutral' as const, relationship: 'صديق',
       category: 'أخرى', prayers: [], notes: '', favorite: false, tracked: [] }
     source.people.push(contact)
+    addUmrahs(source, [{ id: 'relative-1', name: 'قريب تجريبي' }])
     source.prayers.push({ id: 'a', title: 'مثال', text: 'صياغة تجريبية', category: 'أخرى', people: ['source'] })
     const current = newState()
     current.people.push({ ...contact, id: 'local' })
     const parsed = await unpack(await readImport(exportProfile(source)), '')
     applyImport(current, parsed, false)
+    sessionFor(current, 'real', 'relative-1')!.tawaf.count = 1
+    applyImport(current, parsed, false)
+    expect(current.umrahs?.entries).toHaveLength(1)
+    expect(sessionFor(current, 'real', 'relative-1')?.tawaf.count).toBe(1)
     expect(current.people.map(p => p.id)).toEqual(['local'])
     expect(current.prayers[0].people).toEqual(['local'])
     const index = mergePeople(current.people, [])

@@ -2,14 +2,17 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 
 import { KaabaArt } from '../components/Art'
 import { Icon } from '../components/Icon'
 import { useReadings, useWakeLock } from '../components/hooks'
-import { go } from '../components/router'
+import { go, umrahSearch } from '../components/router'
 import { CountLabel, NavLink, Sources, useConfirm } from '../components/ui'
 import { ar } from '../content/ar'
 import { walkingGuidance } from '../content/guide'
 import { personalReading } from '../content/prayers'
 import { sources } from '../content/sources'
 import { change, announce, useStore } from '../database/store'
-import { confirmCount, PLAN_NOTE, saiDirection, TOTAL, type CountKind, type SessionKind } from '../database/model'
+import {
+  confirmCount, findUmrah, PLAN_NOTE, rememberUmrah, saiDirection, sessionFor, TOTAL, umrahLabel,
+  type CountKind, type SessionKind,
+} from '../database/model'
 import { useUpdateGuard } from '../offline/client'
 import { profile } from '../profiles/profile'
 
@@ -71,7 +74,7 @@ function SaiPath({ count }: { count: number }) {
   </div>
 }
 
-export default function Live({ kind, mode }: { kind: CountKind; mode: SessionKind }) {
+export default function Live({ kind, mode, umrahId }: { kind: CountKind; mode: SessionKind; umrahId: string | null }) {
   const { state, ready } = useStore()
   const { prefs } = state
   const [prayerCursor, setCursor] = useState(0)
@@ -81,7 +84,7 @@ export default function Live({ kind, mode }: { kind: CountKind; mode: SessionKin
   const live = useRef(false)
   const readings = useReadings()
   const confirm = useConfirm()
-  const session = state[mode]
+  const session = sessionFor(state, mode, umrahId) ?? state[mode]
   const counter = session[kind]
   const practice = mode === 'practice'
   const tawaf = kind === 'tawaf'
@@ -107,8 +110,9 @@ export default function Live({ kind, mode }: { kind: CountKind; mode: SessionKin
     live.current = true
     setBusy(true)
     const allowed = await change(draft => {
-      if (!confirmCount(draft[mode][kind], counter.count, Date.now())) return false
-      if (!practice) draft.resume = kind
+      const saved = sessionFor(draft, mode, umrahId)?.[kind]
+      if (!saved || !confirmCount(saved, counter.count, Date.now())) return false
+      if (!practice) rememberUmrah(draft, umrahId, kind)
     })
     live.current = false
     setBusy(false)
@@ -122,26 +126,31 @@ export default function Live({ kind, mode }: { kind: CountKind; mode: SessionKin
     if (live.current || busy) return
     setBusy(true)
     const wrote = await change(draft => {
-      const saved = draft[mode][kind]
-      if (!saved.count || saved.count !== counter.count) return false
+      const saved = sessionFor(draft, mode, umrahId)?.[kind]
+      if (!saved?.count || saved.count !== counter.count) return false
       saved.count -= 1
       saved.lastAt = 0
-      if (!practice) draft.resume = kind
+      if (!practice) rememberUmrah(draft, umrahId, kind)
     })
     setBusy(false)
     if (wrote) { setFeedback('تمّ التراجع عن آخر شوط.'); setCursor(0) }
   }
   async function pause() {
     const wrote = await change(draft => {
-      draft[mode][kind].paused = !draft[mode][kind].paused
-      if (!practice) draft.resume = kind
+      const saved = sessionFor(draft, mode, umrahId)?.[kind]
+      if (!saved || saved.paused !== counter.paused) return false
+      saved.paused = !saved.paused
+      if (!practice) rememberUmrah(draft, umrahId, kind)
     })
     if (wrote) setFeedback(counter.paused ? 'استأنفتِ العدّاد.' : 'العدّاد متوقّف مؤقتًا.')
   }
   async function leave() {
     if (busy) return
-    if (!practice) await change(draft => { draft.resume = 'journey' })
-    go(practice ? 'practice' : 'journey')
+    if (!practice) {
+      const saved = await change(draft => rememberUmrah(draft, umrahId, 'journey'))
+      if (!saved) return
+    }
+    go(practice ? 'practice' : 'journey', umrahSearch(umrahId))
   }
   async function prayed() {
     if (!person || practice) return
@@ -152,7 +161,11 @@ export default function Live({ kind, mode }: { kind: CountKind; mode: SessionKin
   }
   async function resetCounter() {
     if (!await confirm('تصفير العدّاد', 'رح ترجعي إلى الشوط الأول في هذا العدّاد.', 'صفّري العدّاد')) return
-    if (await change(draft => { draft[mode][kind] = { count: 0, paused: false, lastAt: 0 } })) {
+    if (await change(draft => {
+      const session = sessionFor(draft, mode, umrahId)
+      if (!session) return false
+      session[kind] = { count: 0, paused: false, lastAt: 0 }
+    })) {
       setFeedback('تمّ تصفير العدّاد.'); setCursor(0)
     }
   }
@@ -160,12 +173,15 @@ export default function Live({ kind, mode }: { kind: CountKind; mode: SessionKin
     <div className="live-title row between wrap">
       <button className="btn ghost compact" onClick={() => void leave()} disabled={busy}><Icon name="right"/> المناسك</button>
       {practice && <span className="tag gold-tone">عداد تدريب</span>}
-      <NavLink to={tawaf ? 'sai' : 'tawaf'} search={practice ? 'practice=1' : ''} className="btn secondary compact" icon="route">
+      <NavLink to={tawaf ? 'sai' : 'tawaf'} search={umrahSearch(umrahId, practice)} className="btn secondary compact" icon="route">
         {tawaf ? 'عداد السعي' : 'عداد الطواف'}
       </NavLink>
     </div>
     <section className="card worship-count" aria-labelledby="counter-title">
-      <div className="row between"><h1 id="counter-title">{tawaf ? 'الطواف الآن' : 'السعي الآن'}</h1>
+      <div className="row between"><div>
+        <h1 id="counter-title">{tawaf ? 'الطواف الآن' : 'السعي الآن'}</h1>
+        {!practice && <p className="subtle">العمرة {umrahLabel(findUmrah(state, umrahId))}</p>}
+      </div>
         {counter.paused ? <span className="tag gold-tone">توقّف مؤقت</span> : wake === 'active' ? <span className="tag">الشاشة قيد التشغيل</span> : null}
       </div>
       <div className="count-body">

@@ -1,4 +1,5 @@
 .home { gap: 1.05rem; }
+.home-umrah-entry { justify-self: start; }
 .home-hero {
   isolation: isolate; overflow: hidden; position: relative;
   min-height: clamp(19rem, 37vw, 26.5rem);
@@ -21,7 +22,6 @@
 .hero-kicker { display: inline-flex; align-items: center; gap: .6rem; font-size: .93rem; color: #f5d79e; }
 .hero-copy h1 { font: 400 clamp(2.65rem, 6.3vw, 4.9rem)/1.29 var(--serif); margin-block: .5rem .14rem; text-shadow: 0 3px 14px #0c261a55; }
 .hero-copy p { color: #f0ebdb; font-size: 1.03rem; max-width: 19rem; }
-.hero-copy .btn { margin-block-start: 1.25rem; min-width: min(100%, 10.7rem); flex-direction: row-reverse; justify-content: space-between; }
 .hero-star { position: absolute; color: #f3d89b; animation: twinkle 3.6s ease-in-out infinite alternate; pointer-events: none; }
 .star-a { left: 16%; top: 22%; font-size: .85rem; }
 .star-b { left: 46%; top: 15%; font-size: .68rem; animation-delay: -2s; }
@@ -95,7 +95,6 @@
   .home-hero::before { background: linear-gradient(0deg,#13392ff0 3%,#13392fe3 23%,#112d28ae 48%,#13392f00 77%); }
   .hero-copy { padding: 7.2rem 1.15rem 1.22rem; align-self: end; }
   .hero-copy h1 { font-size: 2.86rem; margin-block: .29rem 0; line-height: 1.16; }
-  .hero-copy .btn { margin-block-start: .65rem; }
   .hero-copy p { font-size: .9rem; }
   .home-offline .tile-icon { display: grid; }
   .home-offline { padding-block: .55rem; }

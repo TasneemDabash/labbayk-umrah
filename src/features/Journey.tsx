@@ -5,12 +5,14 @@ import { Empty, Heading, NavLink, Progress, Sources, useConfirm } from '../compo
 import { stages, practiceQuestions } from '../content/guide'
 import { ar } from '../content/ar'
 import { change, announce, useStore } from '../database/store'
-import { newSession, TOTAL, type SessionKind } from '../database/model'
+import { umrahSearch } from '../components/router'
+import { findUmrah, newSession, rememberUmrah, sessionFor, TOTAL, umrahLabel, type SessionKind } from '../database/model'
 
-export default function Journey({ mode }: { mode: SessionKind }) {
+export default function Journey({ mode, umrahId }: { mode: SessionKind; umrahId: string | null }) {
   const { state, ready } = useStore()
   const practice = mode === 'practice'
-  const current = state[mode]
+  const current = sessionFor(state, mode, umrahId) ?? state[mode]
+  const label = umrahLabel(findUmrah(state, umrahId))
   const [selected, setSelected] = useState<number | null>(null)
   const [answers, setAnswers] = useState<Record<string, number>>({})
   const [busy, setBusy] = useState(false)
@@ -25,9 +27,10 @@ export default function Journey({ mode }: { mode: SessionKind }) {
       !await confirm('تأكيد إتمام المرحلة', 'العدّاد فيه ' + ar(activeCount) + ' أشواط. كمّلي المرحلة إذا تأكّدتِ أنكِ أتممتِ السبعة بالفعل.', 'أتممتُ السبعة')) return
     setBusy(true)
     const wrote = await change(draft => {
-      if (draft[mode].stage !== index) return false
-      draft[mode].stage += 1
-      if (!practice) draft.resume = draft.real.stage === stages.length ? 'home' : 'journey'
+      const session = sessionFor(draft, mode, umrahId)
+      if (!session || session.stage !== index) return false
+      session.stage += 1
+      if (!practice) rememberUmrah(draft, umrahId, session.stage === stages.length ? 'home' : 'journey')
     })
     setBusy(false)
     if (wrote) {
@@ -36,9 +39,17 @@ export default function Journey({ mode }: { mode: SessionKind }) {
     }
   }
   async function restart() {
-    if (busy || !await confirm(practice ? 'إعادة التدريب' : 'بدء عمرة جديدة',
-      practice ? 'سيتم تصفير مراحل التدريب وعدّاديه وإجاباته.' : 'سيتم تصفير مراحل العمرة الحالية وعدّاديها لبدء جلسة جديدة.', 'ابدئي من جديد')) return
-    if (await change(draft => { draft[mode] = newSession(); if (!practice) draft.resume = 'journey' })) {
+    if (busy || !await confirm(practice ? 'إعادة التدريب' : 'إعادة ضبط العمرة',
+      practice ? 'سيتم تصفير مراحل التدريب وعدّاديه وإجاباته.' : 'رح تتصفّر مراحل وعدّادات العمرة «' + label + '».', 'ابدئي من جديد')) return
+    setBusy(true)
+    const wrote = await change(draft => {
+      const session = sessionFor(draft, mode, umrahId)
+      if (!session) return false
+      Object.assign(session, newSession())
+      if (!practice) rememberUmrah(draft, umrahId, 'journey')
+    })
+    setBusy(false)
+    if (wrote) {
       setAnswers({})
       setSelected(null)
       announce('بدأت جلسة جديدة')
@@ -46,9 +57,11 @@ export default function Journey({ mode }: { mode: SessionKind }) {
   }
   return <div className="page-stack">
     <Heading title={practice ? 'تدرّبي على العمرة' : 'مناسكي'} subtitle={practice
-      ? 'خطوات وتمارين وعدادات تدريبية مستقلة عن عمرتكِ الفعلية.'
-      : 'من الميقات إلى التقصير. افتحي أي مرحلة لمراجعة تفاصيلها.'}
-      actions={<NavLink className="btn secondary" icon={practice ? 'flag' : 'spark'} to={practice ? 'journey' : 'practice'}>{practice ? 'العمرة الفعلية' : 'تدرّبي على العمرة'}</NavLink>}/>
+      ? 'خطوات وتمارين وعدادات تدريبية مستقلة عن عمرتكِ الفعلية.' : 'العمرة ' + label}
+      actions={<>
+        <NavLink className="btn secondary" icon="flag" to="umrahs">{practice ? 'العمرة الفعلية' : 'عمراتي'}</NavLink>
+        {!practice && <NavLink className="btn ghost" icon="spark" to="practice">تدرّبي على العمرة</NavLink>}
+      </>}/>
     <div className="journey-layout">
       <section className="card journey-map stack" aria-labelledby="route-heading">
         <div className="section-head"><div><h2 id="route-heading">مسار العمرة</h2><p className="muted">{ar(current.stage)} من {ar(stages.length)} مراحل مكتملة</p></div><PilgrimArt/></div>
@@ -64,7 +77,7 @@ export default function Journey({ mode }: { mode: SessionKind }) {
           </button>)}
         </div>
         <NavLink to="simulation" className="btn secondary" icon="kaaba">استكشفي الكعبة والمطاف</NavLink>
-        <button className="btn ghost" disabled={!ready || busy} onClick={() => void restart()}><Icon name="rotate"/> {practice ? 'إعادة التدريب' : 'بدء عمرة جديدة'}</button>
+        <button className="btn ghost" disabled={!ready || busy} onClick={() => void restart()}><Icon name="rotate"/> {practice ? 'إعادة التدريب' : 'إعادة ضبط العمرة'}</button>
       </section>
       <div className="stack">
         {finished && <Empty title={practice ? 'اكتمل التدريب على المراحل' : 'تقبّل الله عمرتكِ'} icon="check"
@@ -83,7 +96,7 @@ export default function Journey({ mode }: { mode: SessionKind }) {
           <details className="accordion rule-top"><summary>{stage.question[0]}</summary><p>{stage.question[1]}</p></details>
           <details className="accordion rule-top"><summary>خطأ شائع</summary><p>{stage.mistake}</p></details>
           {stage.note && <p className="stage-note"><Icon name="info" size={19}/>{stage.note}</p>}
-          {stage.next && <NavLink className="btn secondary" to={stage.next} search={practice ? 'practice=1' : ''} icon="route">
+          {stage.next && <NavLink className="btn secondary" to={stage.next} search={umrahSearch(umrahId, practice)} icon="route">
             {stage.next === 'tawaf' ? 'افتحي عدّاد الطواف' : 'افتحي عدّاد السعي'}
           </NavLink>}
           {index === current.stage && <button className="btn primary" onClick={() => void complete()} disabled={!ready || busy}>

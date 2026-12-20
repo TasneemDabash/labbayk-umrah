@@ -95,7 +95,7 @@ test('first visit, cold offline restart and every essential route under a subdir
   await reopened.reload()
   await expect(reopened.getByRole('heading', { name: 'الطواف الآن' })).toBeVisible()
   const destinations = [
-    ['', 'لَبَّيْك يا ربّ'], ['journey', 'مناسكي'], ['practice', 'تدرّبي على العمرة'], ['sai', 'السعي الآن'],
+    ['', 'لَبَّيْك يا ربّ'], ['umrahs', 'العمرة الفعلية'], ['journey', 'مناسكي'], ['practice', 'تدرّبي على العمرة'], ['sai', 'السعي الآن'],
     ['simulation', 'الكعبة والمطاف'], ['people', 'أحبّتي'], ['prayers', 'أدعيتي'], ['plan', 'خطة الدعاء'],
     ['quran', 'القرآن الكريم'], ['adhkar', 'الأذكار'], ['madinah', 'المدينة المنورة'],
     ['tasbeeh', 'المسبحة'], ['letters', 'رسالتي إلى الله'], ['more', 'المزيد'],
@@ -372,6 +372,66 @@ test('two tabs updating the same counter cannot double count it', async ({ page,
   await expect.poll(() => persisted(page, ['real', 'tawaf', 'count'])).toBe(1)
   await expect(readCount(peer)).toContainText('١ من ٧')
   expect(await persisted(peer, ['real', 'tawaf', 'count'])).toBe(1)
+})
+
+test('six real Umrahs keep separate stages and counters offline', async ({ page, context }) => {
+  await prepare(page)
+  await block(context)
+  await route(page, 'tawaf')
+  await page.getByRole('button', { name: 'أتممتُ الشوط', exact: true }).click()
+  await expect(readCount(page)).toContainText('١ من ٧')
+
+  await route(page, '')
+  await page.getByRole('link', { name: 'العمرة الفعلية', exact: true }).click()
+  await page.getByRole('link', { name: 'استوردي قائمة عمراتي' }).click()
+  const sample = {
+    kind: 'labbayk-profile', version: 1, createdAt: new Date().toISOString(), people: [], prayers: [],
+    umrahs: Array.from({ length: 5 }, (_, i) => ({ id: 'sample-' + i, name: 'قريب تجريبي ' + (i + 1) })),
+  }
+  await page.getByLabel('اختاري ملف JSON').setInputFiles({
+    name: 'example.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sample)),
+  })
+  await page.getByRole('button', { name: 'ادمجي البيانات' }).click()
+  await expect(page.getByText('٠ من ٦ مكتملة')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'عمراتي' }).getByRole('button')).toHaveCount(6)
+
+  await page.getByRole('button', { name: /^عن قريب تجريبي 1/ }).click()
+  await page.getByRole('button', { name: 'تهيّأتُ للإحرام' }).click()
+  await expect(page.getByRole('progressbar', { name: 'تقدّم مسار العمرة' })).toHaveAttribute('aria-valuenow', '1')
+  await page.getByRole('button', { name: 'الطواف حول الكعبة' }).click()
+  await page.getByRole('link', { name: 'افتحي عدّاد الطواف' }).click()
+  await expect(page.getByText('العمرة عن قريب تجريبي 1', { exact: true })).toBeVisible()
+  await expect(readCount(page)).toContainText('٠ من ٧')
+  await page.getByRole('button', { name: 'أتممتُ الشوط', exact: true }).click()
+  await expect(readCount(page)).toContainText('١ من ٧')
+  await page.getByRole('link', { name: 'عداد السعي' }).click()
+  await expect(readCount(page)).toContainText('٠ من ٧')
+  await page.getByRole('button', { name: 'وصلتُ إلى المروة' }).click()
+  await expect(readCount(page)).toContainText('١ من ٧')
+  await page.reload()
+  await expect(readCount(page)).toContainText('١ من ٧')
+  await page.getByRole('button', { name: 'المناسك', exact: true }).click()
+  await expect(page.getByRole('progressbar', { name: 'تقدّم مسار العمرة' })).toHaveAttribute('aria-valuenow', '1')
+  for (const label of ['أحرمتُ من الميقات', 'راجعتُ محظورات الإحرام', 'وصلتُ إلى المطاف', 'أتممتُ سبعة أشواط',
+    'جاهزة للسعي', 'أتممتُ سبعة أشواط', 'أتممتُ العمرة']) {
+    await page.getByRole('button', { name: label, exact: true }).click()
+    if (label === 'أتممتُ سبعة أشواط') {
+      await page.getByRole('dialog').getByRole('button', { name: 'أتممتُ السبعة' }).click()
+    }
+  }
+
+  await page.getByRole('link', { name: 'عمراتي', exact: true }).click()
+  await expect(page.getByText('١ من ٦ مكتملة')).toBeVisible()
+  await page.getByRole('button', { name: /^عن قريب تجريبي 2/ }).click()
+  await expect(page.getByRole('progressbar', { name: 'تقدّم مسار العمرة' })).toHaveAttribute('aria-valuenow', '0')
+  await page.getByRole('link', { name: 'عمراتي', exact: true }).click()
+  await page.getByRole('button', { name: /^عن حالي/ }).click()
+  await expect(page.getByText('العمرة عن حالي', { exact: true })).toBeVisible()
+  await expect(readCount(page)).toContainText('١ من ٧')
+
+  expect(await persisted(page, ['umrahs', 'entries', '0', 'session', 'tawaf', 'count'])).toBe(1)
+  expect(await persisted(page, ['umrahs', 'entries', '0', 'session', 'sai', 'count'])).toBe(1)
+  expect(await persisted(page, ['practice', 'tawaf', 'count'])).toBe(0)
 })
 
 test('the empty People list imports names and prayers locally and clears filters', async ({ page, context }) => {

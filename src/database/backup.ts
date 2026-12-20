@@ -4,8 +4,8 @@ import type { Reading } from '../content/prayers'
 import { QURAN_NOTICE } from '../content/quran-data'
 import { escapeHTML } from '../components/files'
 import {
-  newState, personSchema, prayerSchema, sealedSchema, stateSchema, unique, vaultDataSchema,
-  type Person, type Prayer, type State, type VaultData,
+  addUmrahs, newState, personSchema, prayerSchema, SCHEMA, sealedSchema, stateSchema, umrahTargetsSchema, unique, vaultDataSchema,
+  type Person, type Prayer, type Session, type State, type VaultData,
 } from './model'
 import { base64, keyFor, newKey, seal, unseal } from '../security/crypto'
 import { emergencyKeys, emergencyLabels } from './model'
@@ -16,7 +16,8 @@ const FORMAT = 2
 const MAX_BYTES = 32 * 1024 * 1024
 const date = z.string().datetime()
 const stateExport = stateSchema.omit({ revision: true, sealed: true, letters: true, challenge: true, backupDate: true, offlineDate: true })
-const payloadSchema = z.object({ state: stateExport, vault: vaultDataSchema.optional() })
+const legacyStateExport = stateExport.omit({ umrahs: true }).extend({ schema: z.literal(2) })
+const payloadSchema = z.object({ state: z.discriminatedUnion('schema', [stateExport, legacyStateExport]), vault: vaultDataSchema.optional() })
 const backupSchema = z.object({
   kind: z.literal('labbayk-backup'), version: z.literal(FORMAT), createdAt: date,
   data: payloadSchema.optional(), checksum: z.string().regex(/^[a-f0-9]{64}$/).optional(), encrypted: sealedSchema.optional(),
@@ -25,8 +26,10 @@ const profileSchema = z.object({
   kind: z.literal('labbayk-profile'), version: z.literal(1), createdAt: date,
   name: z.string().max(180).optional(), prayers: z.array(prayerSchema).max(10000),
   people: z.array(personSchema).max(10000), categories: z.array(z.string().min(1).max(180)).max(300).default([]),
+  umrahs: umrahTargetsSchema.optional(),
 })
-export type Payload = z.infer<typeof payloadSchema>
+type StoredPayload = z.infer<typeof payloadSchema>
+export type Payload = { state: z.infer<typeof stateExport>; vault?: VaultData }
 type Profile = z.infer<typeof profileSchema>
 export type Imported = {
   type: 'backup'; createdAt: string; version: number; data: Payload; passphrase?: string
@@ -45,7 +48,12 @@ function validateReferences(data: Payload) {
   return data
 }
 
-async function checksum(value: Payload) {
+function restorePayload(data: StoredPayload) {
+  const state: Payload['state'] = data.state.schema === SCHEMA ? data.state : { ...data.state, schema: SCHEMA }
+  return validateReferences({ ...data, state })
+}
+
+async function checksum(value: StoredPayload) {
   const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)))
   return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('')
 }
@@ -54,7 +62,7 @@ export async function exportBackup(state: State, photos: boolean, vault: VaultDa
   if (vault && !passphrase) throw new Error('الرسائل والمحتوى الخاص يحتاجان نسخة مشفّرة.')
   const data = stateExport.parse(state)
   if (!photos) { data.emergency.hotelPhoto = ''; data.emergency.busPhoto = '' }
-  const payload = validateReferences(payloadSchema.parse({ state: data, vault }))
+  const payload = restorePayload(payloadSchema.parse({ state: data, vault }))
   const createdAt = new Date().toISOString()
   const document = passphrase ? {
     kind: 'labbayk-backup', version: FORMAT, createdAt, encrypted: await seal(payload, await newKey(passphrase), 'backup'),
@@ -68,6 +76,7 @@ export function exportProfile(state: State) {
   const data = profileSchema.parse({
     kind: 'labbayk-profile', version: 1, createdAt: new Date().toISOString(),
     name: state.prefs.name, prayers: state.prayers, people: state.people, categories: state.categories,
+    umrahs: state.umrahs?.entries.map(({ id, name }) => ({ id, name })),
   })
   return new File([JSON.stringify(data, null, 2)], 'labbayk.labbayk-profile.json', { type: 'application/json' })
 }
@@ -92,12 +101,12 @@ export async function readImport(file: File) {
 export async function unpack(file: Awaited<ReturnType<typeof readImport>>, passphrase: string): Promise<Imported> {
   if (file.profile) return { type: 'profile', createdAt: file.profile.createdAt, version: 1, data: file.profile }
   const { data, encrypted, createdAt } = file.backup!
-  if (data) return { type: 'backup', createdAt, version: FORMAT, data: validateReferences(data) }
+  if (data) return { type: 'backup', createdAt, version: FORMAT, data: restorePayload(data) }
   if (!encrypted || !passphrase) throw new Error('أدخلي عبارة مرور النسخة المشفّرة.')
   const unlocked = await unseal(encrypted, await keyFor(passphrase, encrypted), 'backup')
   const checked = payloadSchema.safeParse(unlocked)
   if (!checked.success) throw new Error('تم فتح التشفير، لكن بنية الملف غير متوافقة.')
-  return { type: 'backup', createdAt, version: FORMAT, data: validateReferences(checked.data), passphrase }
+  return { type: 'backup', createdAt, version: FORMAT, data: restorePayload(checked.data), passphrase }
 }
 
 function identity(items: { id: string }[]) {
@@ -132,10 +141,19 @@ export function mergePrayers(current: Prayer[], incoming: Prayer[], people: Map<
   return targets
 }
 
+function mergeSession(local: Session, incoming: Session) {
+  local.stage = Math.max(local.stage, incoming.stage)
+  local.review = unique([...local.review, ...incoming.review])
+  for (const counter of ['tawaf', 'sai'] as const) {
+    if (incoming[counter].count > local[counter].count) local[counter] = incoming[counter]
+  }
+}
+
 export function applyImport(current: State, parsed: Imported, replace: boolean) {
   const data = parsed.type === 'backup' ? parsed.data.state : parsed.data
   if (replace && parsed.type === 'backup') {
     Object.assign(current, structuredClone(parsed.data.state))
+    if (!parsed.data.state.umrahs) delete current.umrahs
     return
   }
   if (replace) {
@@ -147,6 +165,7 @@ export function applyImport(current: State, parsed: Imported, replace: boolean) 
   const prayers = mergePrayers(current.prayers, data.prayers, people)
   current.categories = unique([...current.categories, ...data.categories])
   if (parsed.type === 'profile') {
+    addUmrahs(current, parsed.data.umrahs ?? [])
     if (parsed.data.name && (replace || !current.prefs.name)) {
       current.prefs.name = parsed.data.name
       current.prefs.welcome = true
@@ -173,13 +192,17 @@ export function applyImport(current: State, parsed: Imported, replace: boolean) 
     if (!item.label || item.label === defaultsPlan[i].label) item.label = remote.plan[i].label
     item.prayers = unique([...item.prayers, ...mapped(remote.plan[i].prayers)])
   })
-  for (const kind of ['real', 'practice'] as const) {
-    const local = current[kind]
-    const incoming = remote[kind]
-    local.stage = Math.max(local.stage, incoming.stage)
-    local.review = unique([...local.review, ...incoming.review])
-    for (const counter of ['tawaf', 'sai'] as const) {
-      if (incoming[counter].count > local[counter].count) local[counter] = incoming[counter]
+  mergeSession(current.real, remote.real)
+  mergeSession(current.practice, remote.practice)
+  if (remote.umrahs) {
+    if (!current.umrahs) current.umrahs = structuredClone(remote.umrahs)
+    else {
+      const plan = current.umrahs
+      for (const entry of remote.umrahs.entries) {
+        const existing = plan.entries.find(item => item.id === entry.id)
+        if (existing) mergeSession(existing.session, entry.session)
+        else plan.entries.push(structuredClone(entry))
+      }
     }
   }
   for (const key of emergencyKeys) if (!current.emergency[key]) current.emergency[key] = remote.emergency[key]

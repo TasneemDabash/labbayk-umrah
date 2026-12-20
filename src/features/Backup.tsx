@@ -17,7 +17,7 @@ import { changeVault, lock, useVault } from '../security/vault'
 import exampleProfile from '../../examples/personal-import.example.json?url'
 import { useUpdateGuard } from '../offline/client'
 
-export default function Backup({ fromPeople }: { fromPeople: boolean }) {
+export default function Backup({ from }: { from?: 'people' | 'umrahs' }) {
   const { state, ready } = useStore()
   const vault = useVault()
   const readings = useReadings()
@@ -116,7 +116,10 @@ export default function Backup({ fromPeople }: { fromPeople: boolean }) {
         setRestored(undefined)
         setFileInput(undefined)
         announce('انحفظت البيانات المستعادة')
-        if (fromPeople && restored.type === 'profile' && restored.data.people.length > 0) go('people')
+        if (restored.type === 'profile') {
+          if (from === 'people' && restored.data.people.length > 0) go('people')
+          if (from === 'umrahs' && restored.data.umrahs?.length) go('umrahs')
+        }
       }
     } catch (error) { report(error) }
     finally { setBusy(false) }
@@ -133,8 +136,9 @@ export default function Backup({ fromPeople }: { fromPeople: boolean }) {
     } catch (error) { setMessage(error instanceof Error ? error.message : 'تعذّر فتح الملف.') }
     finally { setBusy(false) }
   }
+  const namedUmrahs = restored?.type === 'profile' ? restored.data.umrahs : restored?.data.state.umrahs?.entries
   const importSection = <section className="card stack">
-    {!fromPeople && <h2>استعادة أو استيراد</h2>}
+    {!from && <h2>استعادة أو استيراد</h2>}
     <label>اختاري ملف JSON<input type="file" accept="application/json,.json" disabled={busy || !ready} onChange={e => {
       const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void load(file)
     }}/></label>
@@ -146,24 +150,28 @@ export default function Backup({ fromPeople }: { fromPeople: boolean }) {
     </form>}
     {restored && <div className="stack">
       <p className="eyebrow"><Icon name="check" size={16}/> الملف صالح للاستعادة</p>
-      {fromPeople && restored.type === 'profile'
-        ? <p>بطاقات أحبّتي في الملف: {ar(restored.data.people.length)}</p>
-        : <p>إصدار {ar(restored.version)} · {arDate(restored.createdAt)}</p>}
-      <p className="subtle">{fromPeople ? 'الدمج بيضيف اللي بالملف وبيحتفظ ببياناتك الحالية.'
+      {from === 'umrahs' ? <p>{namedUmrahs?.length
+        ? 'عدد العمرات الإضافية في الملف ' + ar(namedUmrahs.length)
+        : 'هذا الملف ما فيه عمرات إضافية. اختاري ملف عمراتي.'}</p>
+        : from === 'people' && restored.type === 'profile'
+          ? <p>بطاقات أحبّتي في الملف: {ar(restored.data.people.length)}</p>
+          : <p>إصدار {ar(restored.version)} · {arDate(restored.createdAt)}</p>}
+      <p className="subtle">{from ? 'الدمج بيضيف اللي بالملف وبيحتفظ ببياناتك الحالية.'
         : 'الدمج يضيف العناصر ويجمع المتابعة. الاستبدال يطبّق بيانات النسخة على الأجزاء المشمولة.'}</p>
       {restored.type === 'backup' && restored.data.vault && state.sealed && !vault.key && <VaultAccess compact/>}
-      <button className="btn primary" disabled={busy} onClick={() => void importData(false)}>ادمجي البيانات</button>
-      {!fromPeople && <button className="btn danger" disabled={busy} onClick={() => void importData(true)}>استبدلي البيانات</button>}
+      <button className="btn primary" disabled={busy || (from === 'umrahs' && !namedUmrahs?.length)} onClick={() => void importData(false)}>ادمجي البيانات</button>
+      {!from && <button className="btn danger" disabled={busy} onClick={() => void importData(true)}>استبدلي البيانات</button>}
     </div>}
     {message && <p className="stage-note" role="status">{message}</p>}
-    {!fromPeople && <>
+    {!from && <>
       <a className="text-link" href={exampleProfile} download="labbayk-profile-example.json">نزّلي نموذج التخصيص التجريبي <Icon name="download" size={17}/></a>
       <p className="subtle">ملفات التلاوة تبقى على جهازها الأصلي. النسخة تحتوي بيانات القراءة والعدادات والإعدادات.</p>
     </>}
   </section>
-  if (fromPeople) return <div className="page-stack">
-    <Heading title="استيراد أحبّتي" subtitle="اختاري ملف أحبّتي من تطبيق «الملفات» على هالجهاز."
-      actions={<NavLink to="people" className="btn secondary" icon="right">ارجعي لأحبّتي</NavLink>}/>
+  if (from) return <div className="page-stack">
+    <Heading title={from === 'people' ? 'استيراد أحبّتي' : 'استيراد عمراتي'}
+      subtitle={'اختاري ملف ' + (from === 'people' ? 'أحبّتي' : 'عمراتي') + ' من تطبيق «الملفات» على هالجهاز.'}
+      actions={<NavLink to={from} className="btn secondary" icon="right">{from === 'people' ? 'ارجعي لأحبّتي' : 'ارجعي لعمراتي'}</NavLink>}/>
     {importSection}
   </div>
   return <div className="page-stack backup-view">

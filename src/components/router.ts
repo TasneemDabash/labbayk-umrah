@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 const routes = [
-  'home', 'journey', 'prayers', 'people', 'more', 'tawaf', 'sai', 'practice',
+  'home', 'umrahs', 'journey', 'prayers', 'people', 'more', 'tawaf', 'sai', 'practice',
   'simulation', 'tasbeeh', 'quran', 'adhkar', 'madinah', 'letters', 'emergency',
   'lost', 'offline', 'settings', 'backup', 'help', 'plan',
 ] as const
@@ -25,4 +25,8 @@ export function go(route: Route, search = '') {
 }
 export function params(path = window.location.hash) {
   return new URLSearchParams(path.split('?')[1] ?? '')
+}
+
+export function umrahSearch(umrahId: string | null, practice = false) {
+  return practice ? 'practice=1' : umrahId ? new URLSearchParams({ umrah: umrahId }).toString() : ''
 }

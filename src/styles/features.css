@@ -1,4 +1,6 @@
 .journey-layout { display: grid; grid-template-columns: minmax(14rem, .86fr) minmax(0, 1.9fr); gap: .9rem; align-items: start; }
+.umrah-choice { text-align: start; overflow-wrap: anywhere; }
+.umrah-import { justify-self: start; }
 .journey-map { min-width: 0; }
 .pilgrim-art { width: 3.8rem; height: auto; animation: pilgrim-float 3.2s ease-in-out infinite alternate; }
 @keyframes pilgrim-float { from { transform: translateY(1px); } to { transform: translateY(-3px); } }

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { profile } from '../profiles/profile'
 
-export const SCHEMA = 2
+export const SCHEMA = 3
 export const TOTAL = 7
 export const STAGE_COUNT = 8
 export const PLAN_NOTE = 'هذا التقسيم للتنظيم الشخصي فقط، ولا يوجد دعاء مخصوص واجب لكل شوط.'
@@ -80,6 +80,16 @@ const sessionSchema = z.object({
   sai: counterSchema,
   review: ids,
 })
+const resumeSchema = z.enum(['home', 'journey', 'tawaf', 'sai'])
+const umrahTargetSchema = z.object({ id, name: short.trim().min(1) })
+export const MAX_UMRAHS = 300
+const distinctUmrahs = (items: UmrahTarget[]) => new Set(items.map(item => item.id)).size === items.length
+export const umrahTargetsSchema = z.array(umrahTargetSchema).max(MAX_UMRAHS).refine(distinctUmrahs)
+const umrahEntrySchema = umrahTargetSchema.extend({ session: sessionSchema, resume: resumeSchema })
+const umrahsSchema = z.object({
+  entries: z.array(umrahEntrySchema).max(MAX_UMRAHS).refine(distinctUmrahs),
+  selected: id.nullable(),
+}).refine(value => value.selected === null || value.entries.some(item => item.id === value.selected))
 const planItemSchema = z.object({ label: short, prayers: ids })
 export const emergencyKeys = [
   'hotel', 'hotelEnglish', 'address', 'hotelPhone', 'room', 'leader', 'leaderPhone', 'family',
@@ -126,7 +136,8 @@ export const stateSchema = z.object({
   emergency: emergencySchema,
   letters: z.array(letterSchema).max(10000), sealed: sealedSchema.nullable(),
   backupDate: optionalDate, offlineDate: optionalDate, challenge: challengeSchema.nullable(),
-  resume: z.enum(['home', 'journey', 'tawaf', 'sai']).default('home'),
+  resume: resumeSchema.default('home'),
+  umrahs: umrahsSchema.optional(),
 })
 
 export type Prayer = z.infer<typeof prayerSchema>
@@ -137,6 +148,8 @@ export type Sealed = z.infer<typeof sealedSchema>
 export type Preferences = z.infer<typeof preferencesSchema>
 export type State = z.infer<typeof stateSchema>
 export type Session = z.infer<typeof sessionSchema>
+export type UmrahTarget = z.infer<typeof umrahTargetSchema>
+export type UmrahResume = z.infer<typeof resumeSchema>
 export type Counter = z.infer<typeof counterSchema>
 export type CountKind = 'tawaf' | 'sai'
 export type SessionKind = 'real' | 'practice'
@@ -144,6 +157,42 @@ export type Emergency = z.infer<typeof emergencySchema>
 
 export function newSession(): Session {
   return { stage: 0, tawaf: { count: 0, paused: false, lastAt: 0 }, sai: { count: 0, paused: false, lastAt: 0 }, review: [] }
+}
+
+export function findUmrah(state: State, umrahId: string | null) {
+  return umrahId ? state.umrahs?.entries.find(item => item.id === umrahId) : undefined
+}
+
+export function umrahLabel(umrah?: UmrahTarget) {
+  return umrah ? 'عن ' + umrah.name : 'عن حالي'
+}
+
+export function sessionFor(state: State, mode: SessionKind, umrahId: string | null) {
+  return mode === 'real' && umrahId ? findUmrah(state, umrahId)?.session : state[mode]
+}
+
+export function rememberUmrah(state: State, umrahId: string | null, resume?: UmrahResume) {
+  const entry = findUmrah(state, umrahId)
+  if (umrahId && !entry) return false
+  if (state.umrahs) state.umrahs.selected = umrahId
+  if (resume) {
+    if (entry) entry.resume = resume
+    else state.resume = resume
+  }
+}
+
+export function umrahDestination(session: Session, resume: UmrahResume) {
+  return (resume === 'tawaf' || resume === 'sai') && session.stage < STAGE_COUNT && session[resume].count < TOTAL
+    ? resume : 'journey'
+}
+
+export function addUmrahs(state: State, items: UmrahTarget[]) {
+  if (!items.length) return
+  const plan = state.umrahs ??= { entries: [], selected: null }
+  for (const { id, name } of items) {
+    if (!plan.entries.some(item => item.id === id)) plan.entries.push({ id, name, session: newSession(), resume: 'journey' })
+  }
+  if (plan.entries.length > MAX_UMRAHS) throw new Error('وصلتِ للحدّ الأقصى لعدد العمرات المحفوظة.')
 }
 
 export function emptyEmergency(): Emergency {
@@ -172,6 +221,9 @@ export function newState(): State {
 
 export function migrateState(raw: unknown): State {
   if (raw === undefined) return newState()
+  if (raw && typeof raw === 'object' && 'schema' in raw && raw.schema === 2) {
+    return stateSchema.parse({ ...raw, schema: SCHEMA })
+  }
   if (raw && typeof raw === 'object' && 'schema' in raw && raw.schema === 1) {
     const legacy = raw as Partial<State>
     const fresh = newState()

@@ -1,0 +1,24 @@
+{
+  "release": "1d28a3391bff4dae31eb",
+  "productionUrl": "https://tasneemdabash.github.io/labbayk-umrah/",
+  "githubActions": {
+    "run": 50611981504,
+    "unitAndIntegrationPassed": 9,
+    "browserPassed": 30
+  },
+  "liveBrowserResults": {
+    "chromium": {
+      "passed": 13,
+      "skipped": 2,
+      "failed": 0
+    },
+    "webkit": {
+      "passed": 13,
+      "skipped": 2,
+      "failed": 0
+    }
+  },
+  "liveBrowserDurationMs": 105352,
+  "controlledFixtureTestsSkippedOnLiveSite": 4,
+  "physicalIphone": "NOT EXECUTED"
+}

@@ -1,13 +1,13 @@
 {
   "source": "http://127.0.0.1:4280/labbayk-umrah/",
-  "release": "0e9eee9259046694511a",
-  "bytes": 2923284,
+  "release": "1d28a3391bff4dae31eb",
+  "bytes": 2923506,
   "files": 36,
-  "gzip": 945478,
+  "gzip": 945567,
   "entry": {
-    "path": "assets/index-DzUhsZr2.js",
-    "bytes": 392240,
-    "hash": "48a8e7e9e7f8b965c0a8ba6b03ef4214a06ccd34c5fd769a471a38499e95ad4f",
+    "path": "assets/index-B7PhcZPO.js",
+    "bytes": 392462,
+    "hash": "757432fd7b28ab8b09e96c13d23d9f93368942752e3ccac7fbe212b5700c347d",
     "group": "shell"
   },
   "snapshot": {
@@ -21,24 +21,24 @@
       "version": "156.0.8078.4",
       "values": [
         {
-          "online": 471,
-          "offline": 714
+          "online": 660,
+          "offline": 1357
         },
         {
-          "online": 389,
-          "offline": 441
+          "online": 884,
+          "offline": 1218
         },
         {
-          "online": 318,
-          "offline": 460
+          "online": 752,
+          "offline": 1092
         },
         {
-          "online": 420,
-          "offline": 593
+          "online": 654,
+          "offline": 940
         },
         {
-          "online": 302,
-          "offline": 429
+          "online": 649,
+          "offline": 807
         }
       ]
     },
@@ -47,24 +47,24 @@
       "version": "27.2",
       "values": [
         {
-          "online": 866,
-          "offline": 632
+          "online": 1155,
+          "offline": 1800
         },
         {
-          "online": 421,
-          "offline": 667
+          "online": 983,
+          "offline": 1117
         },
         {
-          "online": 323,
-          "offline": 469
+          "online": 622,
+          "offline": 485
         },
         {
-          "online": 247,
-          "offline": 334
+          "online": 505,
+          "offline": 613
         },
         {
-          "online": 231,
-          "offline": 324
+          "online": 309,
+          "offline": 383
         }
       ]
     }

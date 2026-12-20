@@ -13,3 +13,5 @@ Physical iPhone and VoiceOver testing: **NOT EXECUTED**. An iOS pairing record w
 - Browser source snapshots cover the allowed phone widths and landscape, 200% text, reduced motion, night mode and Haram Mode. Axe returned zero WCAG A/AA violations in the scanned Sa’i screen in both engines.
 - The emergency card, dynamic QR, photo import, downloadable booklet and backup payloads were verified without network. Platform-specific photo and file share sheets need physical-device confirmation.
 - npm audit returned zero advisories for the locked dependency set at the time of verification.
+
+- Repeated WebKit restart checks exposed a stale activation status after an update. The final implementation observes both the active registration and the page controller, and confirms the controller through a successful worker reply. The corrected update and missing-entry recovery tests passed twice per browser (8 cases).

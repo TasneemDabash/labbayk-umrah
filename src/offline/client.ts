@@ -41,6 +41,8 @@ let registering: Promise<ServiceWorkerRegistration | undefined> | undefined
 let reloading = false
 let started = false
 let queuedCheck = false
+let verifiedWorker: ServiceWorker | undefined
+const observed = new WeakSet<ServiceWorker>()
 const boot = typeof crypto === 'undefined' ? '' : crypto.randomUUID?.() ?? String(Date.now())
 export const bootId = boot
 export const UPDATE_MESSAGE = 'أغلقي عدادات الطواف والسعي وأي شاشة كتابة مفتوحة في النسخ الثانية، ثم حاولي مجددًا.'
@@ -50,11 +52,29 @@ function update(patch: Partial<Readiness>) {
   listeners.forEach(listener => listener())
 }
 
+function observe(worker: ServiceWorker | null | undefined) {
+  if (!worker || observed.has(worker)) return
+  observed.add(worker)
+  worker.addEventListener('statechange', () => {
+    flags()
+    if (worker.state === 'activated') syncReadiness()
+    if (worker.state === 'redundant' && !snapshot.error && !registration?.waiting && !registration?.active) {
+      update({ error: assetError('network'), progress: null })
+    }
+  })
+}
+
 function flags() {
+  const controller = navigator.serviceWorker?.controller
+  const active = registration?.active
+  observe(controller)
+  observe(active)
+  observe(registration?.installing)
+  observe(registration?.waiting)
   update({
     registered: Boolean(registration),
-    active: registration?.active?.state === 'activated',
-    controlled: Boolean(navigator.serviceWorker?.controller),
+    active: active?.state === 'activated' || controller?.state === 'activated' || Boolean(controller && controller === verifiedWorker),
+    controlled: Boolean(controller),
     installed: standalone(),
     waiting: Boolean(registration?.waiting),
   })
@@ -69,18 +89,7 @@ function registered() {
     }).then(reg => {
       registration = reg
       flags()
-      const watch = () => {
-        const worker = reg.installing
-        worker?.addEventListener('statechange', () => {
-          flags()
-          if (worker.state === 'activated') syncReadiness()
-          if (worker.state === 'redundant' && !snapshot.error && !reg.waiting) {
-            update({ error: assetError('network'), progress: null })
-          }
-        })
-      }
-      reg.addEventListener('updatefound', watch)
-      watch()
+      reg.addEventListener('updatefound', flags)
       return reg
     }).catch(() => {
       registering = undefined
@@ -141,7 +150,7 @@ export async function checkReadiness(prepare = false) {
     }
     if (prepare && navigator.storage?.persist) await navigator.storage.persist().catch(() => false)
     flags()
-    const worker = reg?.active
+    const worker = navigator.serviceWorker?.controller ?? registration?.active
     const [database, estimate, persistent, result] = await Promise.all([
       probeDatabase(),
       navigator.storage?.estimate?.().catch(() => undefined),
@@ -149,6 +158,7 @@ export async function checkReadiness(prepare = false) {
       worker ? message(worker, prepare ? 'PREPARE' : 'CHECK') : Promise.resolve(undefined),
     ])
     const assets = result?.report ?? null
+    if (assets && worker === navigator.serviceWorker?.controller) verifiedWorker = worker ?? undefined
     update({ database, assets, usage: estimate?.usage ?? null, quota: estimate?.quota ?? null, persistent: persistent ?? null,
       error: database.error || (assets && !assets.ok ? assetError(assets.error) :
         (!reg?.active && !reg?.installing && reg ? snapshot.error || assetError('network') : snapshot.error)),

@@ -144,7 +144,8 @@ test('incomplete installation and failed update recover, and active counters vet
     await apply.click()
     await expect(page.getByText(/أغلقي عدادات الطواف والسعي/)).toBeVisible()
     await peer.close()
-    await apply.click()
+    await Promise.all([page.waitForEvent('load'), apply.click()])
+    await ready(page)
     await expect.poll(() => page.evaluate(async version => {
       const cache = (await caches.keys()).find(name => name.endsWith(version))
       const controlled = Boolean(navigator.serviceWorker.controller)

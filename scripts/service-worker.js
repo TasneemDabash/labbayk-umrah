@@ -1,6 +1,7 @@
 /* The build inserts the immutable asset inventory below. */
 const release = __LABBAYK_RELEASE__
 const scope = new URL(self.registration.scope)
+const childScopes = release.childPaths.map(path => new URL(path + '/', scope).pathname)
 const prefix = release.namespace + ':assets:' + scope.pathname + ':'
 const cacheName = prefix + release.version
 const completePath = new URL('__labbayk_complete__', scope).href
@@ -9,6 +10,11 @@ const assets = new Map(release.assets.map(asset => [urlFor(asset.path), asset]))
 const entry = assets.get(urlFor('index.html'))
 const bootAssets = release.assets.filter(asset => asset.group === 'shell' && asset.path !== 'index.html')
 const votes = new Map()
+
+function owns(url) {
+  return url.origin === scope.origin && url.pathname.startsWith(scope.pathname) &&
+    !childScopes.some(path => url.pathname === path.slice(0, -1) || url.pathname.startsWith(path))
+}
 
 function hex(buffer) {
   return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -29,7 +35,7 @@ async function fetchAsset(asset) {
 
 async function windows() {
   return (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
-    .filter(client => client.url.startsWith(scope.href))
+    .filter(client => owns(new URL(client.url)))
 }
 
 async function broadcast(message) {
@@ -143,7 +149,7 @@ self.addEventListener('fetch', event => {
   const request = event.request
   if (request.method !== 'GET' || request.headers.has('range')) return
   const url = new URL(request.url)
-  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return
+  if (!owns(url)) return
 
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
@@ -197,7 +203,7 @@ async function canActivate() {
 
 self.addEventListener('message', event => {
   const data = event.data
-  if (!data || !event.source?.url?.startsWith(scope.href)) return
+  if (!data || !event.source?.url || !owns(new URL(event.source.url))) return
   if (data.type === 'UPDATE_VOTE') {
     votes.get(data.token)?.(event.source.id, data.allowed === true)
     return

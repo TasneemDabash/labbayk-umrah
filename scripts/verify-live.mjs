@@ -14,6 +14,7 @@ const [inventoryResponse, manifestResponse, workerResponse] = await Promise.all(
 ])
 const expected = await inventoryResponse.json()
 const manifest = await manifestResponse.json()
+assert.equal(new URL(manifest.id, base).pathname, base.pathname)
 assert.equal(new URL(manifest.scope, base).href, base.href)
 assert.equal(new URL(manifest.start_url, base).href, base.href)
 assert.equal(manifest.display, 'standalone')
@@ -39,7 +40,7 @@ for (const icon of [...manifest.icons, { src: './icons/apple-touch-icon.png', si
   assert.equal(image.readUInt32BE(20), height)
 }
 console.log(JSON.stringify({
-  url: base.href, release: expected.version, assets: all.size, bytes: expected.bytes,
+  url: base.href, namespace: expected.namespace, release: expected.version, assets: all.size, bytes: expected.bytes,
   manifestMime: manifestResponse.headers.get('content-type'),
   workerMime: workerResponse.headers.get('content-type'),
   javascript: all.get(expected.assets.find(asset => /\/index-.+\.js$/.test(asset.path)).path).type,

@@ -3,6 +3,7 @@ import { stages } from '../content/guide'
 import type { Reading } from '../content/prayers'
 import { QURAN_NOTICE } from '../content/quran-data'
 import { escapeHTML } from '../components/files'
+import { profile as appProfile } from '../profiles/profile'
 import {
   addUmrahs, newPersonPrayersSchema, newState, personSchema, prayerSchema, SCHEMA, sealedSchema, stateSchema,
   umrahTargetsSchema, unique, vaultDataSchema,
@@ -33,6 +34,7 @@ const profileSchema = z.object({
   people: z.array(personSchema).max(10000), categories: z.array(z.string().min(1).max(180)).max(300).default([]),
   umrahs: umrahTargetsSchema.optional(),
   newPersonPrayers: newPersonPrayersSchema.optional(),
+  edition: z.string().regex(/^[a-z0-9-]{3,48}$/).optional(),
 })
 type StoredPayload = z.infer<typeof payloadSchema>
 export type Payload = { state: z.infer<typeof stateExport>; vault?: VaultData }
@@ -94,6 +96,9 @@ export async function readImport(file: File) {
   try { raw = JSON.parse(await file.text()) } catch { throw new Error('الملف تالف أو ليس بتنسيق JSON.') }
   const profile = profileSchema.safeParse(raw)
   if (profile.success) {
+    if (profile.data.edition && profile.data.edition !== appProfile.id) {
+      throw new Error('هاد الملف تابع لنسخة ثانية من لَبَّيْك. افتحي النسخة اللي الملف إلها.')
+    }
     for (const list of [profile.data.people, profile.data.prayers]) {
       if (unique(list.map(item => item.id)).length !== list.length) throw new Error('الملف فيه معرّفات مكرّرة.')
     }

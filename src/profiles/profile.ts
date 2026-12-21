@@ -1,4 +1,4 @@
-import identity from './edition.json'
+import editions from './edition.json'
 
 export type Theme = 'system' | 'day' | 'night' | 'haram'
 
@@ -20,9 +20,12 @@ export interface Edition {
   prayerCategories: readonly string[]
 }
 
+const editionId = typeof document === 'undefined' ? undefined : document.documentElement.dataset.edition
+const identity = editions.find(edition => edition.id === editionId) ?? editions[0]
+
 export const profile: Edition = {
   id: identity.id,
-  namespace: identity.namespace,
+  namespace: 'labbayk-' + identity.id,
   title: 'لَبَّيْك يا ربّ',
   subtitle: 'رفيقة العمرة',
   gender: 'female',
@@ -36,13 +39,6 @@ export const profile: Edition = {
     travelChecklist: false, travelDiary: false,
   },
   prayerCategories: ['أدعيتي الخاصة', 'أسراري'],
-}
-
-export function editionTemplate(id: string, subtitle: string): Edition {
-  if (!/^[a-z0-9-]{3,48}$/.test(id) || id === profile.id) {
-    throw new Error('Use a unique lowercase edition identifier.')
-  }
-  return { ...profile, id, namespace: 'labbayk-' + id, subtitle }
 }
 
 export function localSubtitle(name: string) {

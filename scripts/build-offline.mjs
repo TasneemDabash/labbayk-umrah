@@ -1,13 +1,10 @@
-import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 
 const root = 'dist'
-const identity = JSON.parse(await readFile('src/profiles/edition.json', 'utf8'))
+const editions = JSON.parse(await readFile('src/profiles/edition.json', 'utf8'))
 const manifest = {
-  id: './?edition=' + identity.id,
-  name: 'لَبَّيْك | رفيقة العمرة',
-  short_name: 'لَبَّيْك',
   description: 'مناسك العمرة والدعاء والقرآن على جهازكِ.',
   lang: 'ar',
   dir: 'rtl',
@@ -27,7 +24,6 @@ const manifest = {
   ],
 }
 const json = value => JSON.stringify(value, null, 2) + '\n'
-await writeFile(join(root, 'manifest.webmanifest'), json(manifest))
 await writeFile(join(root, '.nojekyll'), '')
 await mkdir(join(root, 'licenses'), { recursive: true })
 for (const font of ['ibm-plex-sans-arabic', 'amiri', 'amiri-quran']) {
@@ -63,9 +59,7 @@ async function list(directory) {
   }))
   return all.flat()
 }
-const descriptions = await Promise.all((await list(root)).sort().map(async file => {
-  const path = pathOf(file)
-  const data = await readFile(file)
+function describe(path, data) {
   const group = groups.get(path) ?? (
     path.startsWith('data/tanzil-') ? 'quran' :
     path.endsWith('.woff2') ? 'fonts' :
@@ -74,24 +68,56 @@ const descriptions = await Promise.all((await list(root)).sort().map(async file 
     'routes'
   )
   return { path, bytes: data.byteLength, hash: sha(data), group }
-}))
+}
 
-for (const input of Object.values(viteManifest)) {
-  for (const output of [input.file, ...(input.css ?? []), ...(input.assets ?? [])]) {
-    if (!descriptions.some(asset => asset.path === output)) throw new Error('Missing precache entry: ' + output)
-  }
-}
-for (const group of [...Object.values(entries), 'shell', 'fonts', 'quran', 'identity']) {
-  if (!descriptions.some(asset => asset.group === group)) throw new Error('Missing precache group: ' + group)
-}
+const shell = await readFile(join(root, 'index.html'), 'utf8')
+const sharedAssets = await Promise.all((await list(root)).sort()
+  .filter(file => pathOf(file) !== 'index.html')
+  .map(async file => describe(pathOf(file), await readFile(file))))
 const worker = await readFile('scripts/service-worker.js', 'utf8')
-const release = {
-  namespace: identity.namespace,
-  version: sha(JSON.stringify(descriptions) + worker).slice(0, 20),
-  bytes: descriptions.reduce((sum, item) => sum + item.bytes, 0),
-  assets: descriptions,
+const childPaths = editions.map(edition => edition.path).filter(Boolean)
+
+for (const edition of editions) {
+  const directory = join(root, edition.path)
+  const title = 'لَبَّيْك | ' + edition.label
+  const shortName = 'لَبَّيْك ' + edition.label
+  const html = Buffer.from(shell
+    .replace('data-edition="companion"', 'data-edition="' + edition.id + '"')
+    .replace('name="apple-mobile-web-app-title" content="لَبَّيْك"', 'name="apple-mobile-web-app-title" content="' + shortName + '"')
+    .replace('<title>لَبَّيْك | رفيقة العمرة</title>', '<title>' + title + '</title>'))
+  const manifestFile = Buffer.from(json({ ...manifest, id: './?edition=' + edition.id, name: title, short_name: shortName }))
+  const descriptions = [...sharedAssets, describe('index.html', html), describe('manifest.webmanifest', manifestFile)]
+  for (const input of Object.values(viteManifest)) {
+    for (const output of [input.file, ...(input.css ?? []), ...(input.assets ?? [])]) {
+      if (!descriptions.some(asset => asset.path === output)) throw new Error('Missing precache entry: ' + output)
+    }
+  }
+  for (const group of [...Object.values(entries), 'shell', 'fonts', 'quran', 'identity']) {
+    if (!descriptions.some(asset => asset.group === group)) throw new Error('Missing precache group: ' + group)
+  }
+  if (edition.path) {
+    await Promise.all(sharedAssets.map(async ({ path }) => {
+      const destination = join(directory, path)
+      await mkdir(dirname(destination), { recursive: true })
+      await copyFile(join(root, path), destination)
+    }))
+  }
+  const identity = {
+    namespace: 'labbayk-' + edition.id,
+    childPaths: edition.path ? [] : childPaths,
+  }
+  const release = {
+    ...identity,
+    version: sha(JSON.stringify({ identity, descriptions }) + worker).slice(0, 20),
+    bytes: descriptions.reduce((sum, item) => sum + item.bytes, 0),
+    assets: descriptions,
+  }
+  await Promise.all([
+    writeFile(join(directory, 'index.html'), html),
+    writeFile(join(directory, 'manifest.webmanifest'), manifestFile),
+    writeFile(join(directory, 'sw.js'), worker.replace('__LABBAYK_RELEASE__', JSON.stringify(release))),
+    writeFile(join(directory, 'precache.json'), json(release)),
+  ])
+  console.log(edition.id, 'offline release', release.version, '—', release.assets.length, 'assets,', release.bytes, 'bytes')
 }
-await writeFile(join(root, 'sw.js'), worker.replace('__LABBAYK_RELEASE__', JSON.stringify(release)))
-await writeFile(join(root, 'precache.json'), json(release))
 await unlink(join(root, '.vite/manifest.json'))
-console.log('Offline release', release.version, '—', release.assets.length, 'assets,', release.bytes, 'bytes')

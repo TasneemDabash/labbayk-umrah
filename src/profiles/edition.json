@@ -1,4 +1,6 @@
-{
-  "id": "companion",
-  "namespace": "labbayk-companion"
-}
+[
+  { "id": "companion", "path": "", "label": "نيمو" },
+  { "id": "sundus", "path": "sundus", "label": "سندس" },
+  { "id": "nidaa", "path": "nidaa", "label": "نداء" },
+  { "id": "alaa", "path": "alaa", "label": "آلاء" }
+]

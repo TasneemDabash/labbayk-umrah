@@ -2,7 +2,9 @@
 
 رفيقة عربية للعمرة تعمل كتطبيق ويب يُثبّت على الشاشة الرئيسية. فيها دليل المناسك، عدّادا الطواف والسعي، القرآن والأذكار، مكتبة الدعاء، أحبّتي، الرسائل، المسبحة، دليل المدينة، والطوارئ. يبدأ الإصدار العام بدون اسم ويقبل اسمكِ وملف إعداداتكِ محليًا.
 
-[افتحي لَبَّيْك](https://tasneemdabash.github.io/labbayk-umrah/) · [طريقة التثبيت](INSTALL_IPHONE_AR.md) · [اختبار وضع الطيران](DEVICE_TEST_CHECKLIST_AR.md)
+[نسخة نيمو](https://tasneemdabash.github.io/labbayk-umrah/) · [نسخة سندس](https://tasneemdabash.github.io/labbayk-umrah/sundus/) · [نسخة نداء](https://tasneemdabash.github.io/labbayk-umrah/nidaa/) · [نسخة آلاء](https://tasneemdabash.github.io/labbayk-umrah/alaa/)
+
+[طريقة التثبيت](INSTALL_IPHONE_AR.md) · [اختبار وضع الطيران](DEVICE_TEST_CHECKLIST_AR.md)
 
 ## قبل السفر
 

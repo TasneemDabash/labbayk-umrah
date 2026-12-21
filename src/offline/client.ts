@@ -64,8 +64,17 @@ function observe(worker: ServiceWorker | null | undefined) {
   })
 }
 
+function workerUrl() {
+  return new URL('sw.js', new URL(import.meta.env.BASE_URL, document.baseURI)).href
+}
+
+function appController() {
+  const worker = navigator.serviceWorker?.controller
+  return worker?.scriptURL === workerUrl() ? worker : undefined
+}
+
 function flags() {
-  const controller = navigator.serviceWorker?.controller
+  const controller = appController()
   const active = registration?.active
   observe(controller)
   observe(active)
@@ -150,7 +159,7 @@ export async function checkReadiness(prepare = false) {
     }
     if (prepare && navigator.storage?.persist) await navigator.storage.persist().catch(() => false)
     flags()
-    const worker = navigator.serviceWorker?.controller ?? registration?.active
+    const worker = appController() ?? registration?.active
     const [database, estimate, persistent, result] = await Promise.all([
       probeDatabase(),
       navigator.storage?.estimate?.().catch(() => undefined),
@@ -158,7 +167,7 @@ export async function checkReadiness(prepare = false) {
       worker ? message(worker, prepare ? 'PREPARE' : 'CHECK') : Promise.resolve(undefined),
     ])
     const assets = result?.report ?? null
-    if (assets && worker === navigator.serviceWorker?.controller) verifiedWorker = worker ?? undefined
+    if (assets && worker === appController()) verifiedWorker = worker ?? undefined
     update({ database, assets, usage: estimate?.usage ?? null, quota: estimate?.quota ?? null, persistent: persistent ?? null,
       error: database.error || (assets && !assets.ok ? assetError(assets.error) :
         (!reg?.active && !reg?.installing && reg ? snapshot.error || assetError('network') : snapshot.error)),
@@ -207,8 +216,9 @@ export function initializeOffline() {
     syncReadiness()
   })
   navigator.serviceWorker.addEventListener('message', event => {
+    if (!(event.source instanceof ServiceWorker) || event.source.scriptURL !== workerUrl()) return
     const { type, token, error } = event.data ?? {}
-    if (type === 'UPDATE_VOTE' && event.source instanceof ServiceWorker) {
+    if (type === 'UPDATE_VOTE') {
       event.source.postMessage({ type, token, allowed: guards.size === 0 })
     } else if (type === 'INSTALL_FAILURE') {
       update({ error: assetError(error), progress: null })

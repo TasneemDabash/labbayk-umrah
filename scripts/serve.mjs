@@ -17,10 +17,19 @@ createServer(async (req, res) => {
     return res.end()
   }
   if (!url.pathname.startsWith(base)) { res.writeHead(404); return res.end() }
-  const file = resolve(root, url.pathname.slice(base.length) || 'index.html')
-  if (!file.startsWith(root + sep)) { res.writeHead(403); return res.end() }
+  let file = resolve(root, url.pathname.slice(base.length))
+  if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403); return res.end() }
   try {
-    if (!(await stat(file)).isFile()) throw new Error('Not a file')
+    let entry = await stat(file)
+    if (entry.isDirectory()) {
+      if (!url.pathname.endsWith('/')) {
+        res.writeHead(302, { Location: url.pathname + '/' })
+        return res.end()
+      }
+      file = resolve(file, 'index.html')
+      entry = await stat(file)
+    }
+    if (!entry.isFile()) throw new Error('Not a file')
     const data = await readFile(file)
     res.writeHead(200, {
       'Content-Type': mimes[extname(file)] ?? 'application/octet-stream',

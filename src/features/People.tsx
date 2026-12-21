@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon'
 import { useSwipe } from '../components/hooks'
 import { Dialog, Empty, Heading, NavLink, Progress, Search, Toggle, VaultAccess, useConfirm } from '../components/ui'
 import { ar, normalize } from '../content/ar'
+import { defaultPersonPrayers, peoplePrayerOptions, type PrayerRecipient } from '../content/people-prayers'
 import { announce, change, useStore } from '../database/store'
 import {
   move, newId, PERSON_CATEGORIES, toggle, TRACKS,
@@ -20,9 +21,9 @@ const orderLabels: Record<PeopleOrder, string> = {
   oldest: 'الأحدث فتحًا آخرًا',
 }
 
-function defaultPerson(prayers?: NewPersonPrayers): Person {
+function defaultPerson(prayers: NewPersonPrayers): Person {
   return { id: '', name: '', nickname: '', relationship: '', category: PERSON_CATEGORIES[0], gender: 'neutral',
-    prayers: prayers ? [prayers.general] : [], notes: '', favorite: false, tracked: [] }
+    prayers: [prayers.general], notes: '', favorite: false, tracked: [] }
 }
 
 function rememberVisit(people: Person[], id: string, previousId?: string | null) {
@@ -37,8 +38,19 @@ function rememberVisit(people: Person[], id: string, previousId?: string | null)
   return true
 }
 
+function PrayerPicker({ person, disabled, onPick }: {
+  person: PrayerRecipient; disabled?: boolean; onPick: (prayer: string) => void
+}) {
+  return <label>اختاري من الأدعية العامة
+    <select value="" disabled={disabled} onChange={event => onPick(event.currentTarget.value)}>
+      <option value="" disabled>اختاري دعاءً جاهزًا</option>
+      {peoplePrayerOptions(person).map(([title, prayer]) => <option key={title} value={prayer}>{title}</option>)}
+    </select>
+  </label>
+}
+
 function PersonEditor({ entry, priv, defaults, close }: {
-  entry: Person; priv: boolean; defaults?: NewPersonPrayers; close: () => void
+  entry: Person; priv: boolean; defaults: NewPersonPrayers; close: () => void
 }) {
   const { key } = useVault()
   const [draft, setDraft] = useState(entry)
@@ -50,7 +62,7 @@ function PersonEditor({ entry, priv, defaults, close }: {
     setDraft(previous => ({ ...previous, [name]: value }))
   }
   function selectCategory(category: string) {
-    if (entry.id || !defaults) { field('category', category); return }
+    if (entry.id) { field('category', category); return }
     setDraft(previous => {
       const oldPrayer = previous.category === 'المتوفون' ? defaults.deceased : defaults.general
       const newPrayer = category === 'المتوفون' ? defaults.deceased : defaults.general
@@ -105,6 +117,8 @@ function PersonEditor({ entry, priv, defaults, close }: {
             onChange={e => field('prayers', draft.prayers.map((item, order) => order === index ? e.currentTarget.value : item))}/></label>
           <button type="button" className="btn ghost compact" onClick={() => field('prayers', draft.prayers.filter((_, i) => i !== index))}>إزالة هذا الدعاء</button>
         </div>)}
+        <PrayerPicker person={draft} disabled={draft.prayers.length >= 100}
+          onPick={prayer => setDraft(previous => ({ ...previous, prayers: [...previous.prayers, prayer] }))}/>
         <button type="button" className="btn secondary" disabled={draft.prayers.length >= 100} onClick={() => field('prayers', [...draft.prayers, ''])}><Icon name="plus"/> أضيفي دعاء</button>
       </fieldset>
       <label>ملاحظات (اختياري)<textarea value={draft.notes} maxLength={12000} rows={3} onChange={e => field('notes', e.currentTarget.value)}/></label>
@@ -131,6 +145,7 @@ export default function People() {
   const [prayerIndex, setPrayerIndex] = useState(0)
   const [append, setAppend] = useState(false)
   const [newPrayer, setNewPrayer] = useState('')
+  const defaults = state.newPersonPrayers ?? defaultPersonPrayers
   const items = privateList ? content?.people ?? [] : state.people
   const peopleById = new Map(items.map(person => [person.id, person]))
   const order = state.peopleOrder ?? 'manual'
@@ -233,7 +248,7 @@ export default function People() {
   return <div className="page-stack">
     <Heading title="أحبّتي" subtitle="الأسماء والدعوات اللي بدّك تتذكّريها وإنتِ في العمرة."
       actions={<button className="btn primary" disabled={!ready || privateList && !key}
-        onClick={() => setEditor({ person: defaultPerson(state.newPersonPrayers), secret: privateList })}><Icon name="plus"/> إضافة شخص</button>}/>
+        onClick={() => setEditor({ person: defaultPerson(defaults), secret: privateList })}><Icon name="plus"/> إضافة شخص</button>}/>
     <div className="card stack">
       <div className="segmented" aria-label="نوع القائمة">
         <button aria-pressed={!privateList} onClick={() => { setPrivate(false); close() }}>قائمتي</button>
@@ -318,6 +333,7 @@ export default function People() {
           value={person.tracked.includes(track)} onChange={() => void updatePerson(person.id, p => { p.tracked = toggle(p.tracked, track) })}/>)}
       </details>
       {append && <form className="stack" onSubmit={e => void saveNewPrayer(e)}>
+        <PrayerPicker person={person} onPick={setNewPrayer}/>
         <label>دعاء جديد<textarea value={newPrayer} required maxLength={12000} onChange={e => setNewPrayer(e.currentTarget.value)}/></label>
         <button className="btn primary" type="submit">احفظي الدعاء</button>
       </form>}
@@ -332,6 +348,6 @@ export default function People() {
       </div>
     </Dialog>}
     {editor && (!editor.secret || key) && <PersonEditor entry={editor.person} priv={editor.secret}
-      defaults={state.newPersonPrayers} close={() => setEditor(undefined)}/>}
+      defaults={defaults} close={() => setEditor(undefined)}/>}
   </div>
 }
